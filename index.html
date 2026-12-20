@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id" class="dark">
 <head>
@@ -34,13 +33,21 @@
   <div id="app"></div>
   <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl transition-all no-print"></div>
 
-  <script>
+  <script type="module">
     // =========================================================================
-    // KONFIGURASI MODE PREVIEW / PRODUKSI FIREBASE
+    // KONFIGURASI FIREBASE (TEMPEL firebaseConfig PROYEK FIREBASE ANDA DI SINI)
     // =========================================================================
-    const IS_PREVIEW = false; // Ubah ke false saat deploy ke Vercel dengan Firebase Anda
-    const STORAGE_KEY = 'SIMKEU_PRO_DB_V2';
+    const IS_PREVIEW = false;
+    const firebaseConfig = {
+      apiKey: "AIzaSyDbmt0JsDKyDRUBi3cj2kC6QoOHFyYjFOw",
+  authDomain: "keuangan-sekolah-c8812.firebaseapp.com",
+  projectId: "keuangan-sekolah-c8812",
+  storageBucket: "keuangan-sekolah-c8812.firebasestorage.app",
+  messagingSenderId: "215124141617",
+  appId: "1:215124141617:web:10ebd2694d776b5b289710"
+};
 
+    const STORAGE_KEY = 'SIMKEU_PRO_DB_V2';
     const DEFAULT_TUT_WURI_URL = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/512px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
     const FALLBACK_TUT_WURI_URL = "https://upload.wikimedia.org/wikipedia/commons/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg";
 
@@ -61,64 +68,61 @@
           peraturan: '1. Setiap pembayaran wajib dicatat pada hari yang sama.\n2. Rekap bulanan dikirim paling lambat tanggal 28 setiap bulan.\n3. Seluruh transaksi menggunakan bukti yang sah.'
         }
       ],
-      users: [
-        { id: 'u_admin', nama: 'Administrator', nip: 'admin', email: 'admin', pass: 'admin123', role: 'admin', jabatan: 'Admin', sekolahId: 'sch_1', kelas: '-', rombel: '-', mapel: '', tugas: 'all', status: 'verified', selfie: '' },
-        { id: 'u_kepsek', nama: 'Ika Helnayadi Mansur, M.Pd', nip: '19850701201101006', email: 'kepsek@sekolah.id', pass: '123456', role: 'guru', jabatan: 'Kepala Sekolah', sekolahId: 'sch_1', kelas: '-', rombel: '-', mapel: '', tugas: 'all', status: 'verified', selfie: '' },
-        { id: 'u_siti', nama: 'Siti Aminah, S.Pd', nip: '199001012015012001', email: 'siti@sekolah.id', pass: '123456', role: 'guru', jabatan: 'Guru Kelas', sekolahId: 'sch_1', kelas: '1', rombel: 'A', mapel: '', tugas: 'buku', status: 'verified', selfie: '' },
-        { id: 'u_budi', nama: 'Budi Hartono, S.Pd', nip: '199102022016011002', email: 'budi@sekolah.id', pass: '123456', role: 'guru', jabatan: 'Guru Mapel', sekolahId: 'sch_1', kelas: '-', rombel: '-', mapel: 'PJOK', tugas: 'none', status: 'verified', selfie: '' }
-      ],
-      siswa: [
-        { id: 's1', nama: 'Budi Santoso', nis: '1001', kelas: '1', rombel: 'A', sekolahId: 'sch_1' },
-        { id: 's2', nama: 'Ani Lestari', nis: '1002', kelas: '1', rombel: 'A', sekolahId: 'sch_1' },
-        { id: 's3', nama: 'Citra Dewi', nis: '1003', kelas: '2', rombel: 'A', sekolahId: 'sch_1' }
-      ],
-      barang: [
-        { id: 'b1', pos: 'buku', nama: 'Paket Buku Kelas 1', harga: 150000, sekolahId: 'sch_1' },
-        { id: 'b2', pos: 'atribut', nama: 'Paket Atribut Lengkap', harga: 85000, sekolahId: 'sch_1' },
-        { id: 'b3', pos: 'olahraga', nama: 'Setelan Olahraga', harga: 110000, sekolahId: 'sch_1' },
-        { id: 'b4', pos: 'batik', nama: 'Baju Batik Sekolah', harga: 95000, sekolahId: 'sch_1' }
-      ],
-      transaksi: [
-        { id: 't1', pos: 'buku', kelas: '1', rombel: 'A', nama: 'Budi Santoso', tgl: '2026-12-20', item: 'Paket Buku Kelas 1', harga: 150000, bayar: 150000, sekolahId: 'sch_1' },
-        { id: 't2', pos: 'olahraga', kelas: '1', rombel: 'A', nama: 'Budi Santoso', tgl: '2026-12-20', item: 'Setelan Olahraga', harga: 110000, bayar: 110000, sekolahId: 'sch_1' },
-        { id: 't3', pos: 'batik', kelas: '1', rombel: 'A', nama: 'Ani Lestari', tgl: '2026-12-20', item: 'Baju Batik Sekolah', harga: 95000, bayar: 95000, sekolahId: 'sch_1' }
-      ],
-      tabungan: [
-        { id: 'tb1', tgl: '2026-12-20', kelas: '1', rombel: 'A', nama: 'Budi Santoso', setor: 25000, tarik: 0, ket: 'Setoran Rutin', sekolahId: 'sch_1' }
-      ],
-      kasInsidental: [
-        { id: 'ki1', tgl: '2026-12-05', uraian: 'Iuran Kegiatan Sekolah', masuk: 500000, keluar: 0, ket: 'Kas Awal', sekolahId: 'sch_1' }
-      ],
+      users: [],
+      siswa: [],
+      barang: [],
+      transaksi: [],
+      tabungan: [],
+      kasInsidental: [],
       ppgDefaultNominal: 50000,
-      ppgData: {
-        'u_kepsek': { nominal: 50000, bulan: [false,false,false,false,false,false,true,false,false,false,false,false] },
-        'u_siti': { nominal: 50000, bulan: [false,false,false,false,false,false,false,false,false,true,false,false] }
-      },
-      dansos: [
-        { id: 'ds1', tgl: '2026-12-10', kelas: '1', rombel: 'A', uraian: 'Dansos Mingguan Kelas 1A', masuk: 75000, keluar: 0, ket: 'Rutin', sekolahId: 'sch_1' }
-      ],
-      bos: [
-        { id: 'bo1', tgl: '2026-12-01', uraian: 'Pencairan Tahap 2', masuk: 25000000, keluar: 0, ket: 'SP2D', sekolahId: 'sch_1' }
-      ],
+      ppgData: {},
+      dansos: [],
+      bos: [],
       arsip: [],
-      notifs: [
-        { id: 'n1', text: 'Selamat datang di SIMKEU Sekolah Pro!', time: 'Baru saja', read: false, target: 'dashboard' }
-      ]
+      notifs: []
     });
 
     const loadDB = () => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return defaultDB();
-        const parsed = JSON.parse(raw);
-        return { ...defaultDB(), ...parsed };
+        return { ...defaultDB(), ...JSON.parse(raw) };
       } catch {
         return defaultDB();
       }
     };
     let db = loadDB();
+
+    // Inisialisasi Firebase secara aman (jika config sudah diisi)
+    let fbAuth = null, fbDb = null, fbMod = null;
+    const isFbConfigured = () => firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('TEMPEL_');
+
+    const initFirebase = async () => {
+      if (IS_PREVIEW || !isFbConfigured()) return;
+      try {
+        const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+        const authMod = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+        const fsMod = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+        const fbApp = initializeApp(firebaseConfig);
+        fbAuth = authMod.getAuth(fbApp);
+        fbDb = fsMod.getFirestore(fbApp);
+        fbMod = { ...authMod, ...fsMod };
+        const snap = await fbMod.getDoc(fbMod.doc(fbDb, 'pengaturan_tarif', 'simkeu_db'));
+        if (snap.exists() && snap.data()?.payload) {
+          db = { ...defaultDB(), ...JSON.parse(snap.data().payload) };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+          render();
+        }
+      } catch (e) {
+        console.warn('Firebase init:', e);
+      }
+    };
+
     const saveDB = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch {}
+      if (fbDb && fbMod) {
+        fbMod.setDoc(fbMod.doc(fbDb, 'pengaturan_tarif', 'simkeu_db'), { payload: JSON.stringify(db), updatedAt: Date.now() }).catch(() => {});
+      }
     };
 
     const state = {
@@ -146,9 +150,6 @@
       camStream: null
     };
 
-    // =========================================================================
-    // UTILITAS, NOTIFIKASI & BUNYI POPUP
-    // =========================================================================
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -243,9 +244,6 @@
       render();
     };
 
-    // =========================================================================
-    // LOGIN & DAFTAR AKUN (SIMPAN DRAFT & MATA SANDI SELALU AKTIF)
-    // =========================================================================
     const saveLoginDraftFromDOM = () => {
       const lid = document.getElementById('loginId');
       const lpass = document.getElementById('loginPass');
@@ -282,6 +280,8 @@
 
     window.__regJab = (v) => { saveRegDraftFromDOM(); state.regDraft.jabatan = v; render(); };
     window.__regTugas = (v) => { saveRegDraftFromDOM(); state.regDraft.tugas = v; render(); };
+    window.saveLoginDraftFromDOM = saveLoginDraftFromDOM;
+    window.saveRegDraftFromDOM = saveRegDraftFromDOM;
 
     window.startCamera = async () => {
       try {
@@ -309,16 +309,38 @@
       render();
     };
 
-    window.doLogin = (e) => {
+    window.doLogin = async (e) => {
       e.preventDefault();
       saveLoginDraftFromDOM();
-      const id = (state.loginDraft.id || '').trim().toLowerCase();
+      const id = (state.loginDraft.id || '').trim();
       const pass = (state.loginDraft.pass || '').trim();
+
+      // Login via Firebase Auth jika aktif
+      if (fbAuth && fbMod && id.includes('@')) {
+        try {
+          await fbMod.signInWithEmailAndPassword(fbAuth, id, pass);
+          let u = db.users.find(x => String(x.email || '').toLowerCase() === id.toLowerCase());
+          if (!u) {
+            u = { id: 'u_' + Date.now(), nama: id.split('@')[0], nip: '-', email: id, pass, role: 'admin', jabatan: 'Admin', sekolahId: db.activeSchoolId, kelas: '-', rombel: '-', mapel: '', tugas: 'all', status: 'verified', selfie: '' };
+            db.users.push(u);
+            saveDB();
+          }
+          state.user = u;
+          state.menu = 'dashboard';
+          pushNotif(`🔑 ${u.nama} berhasil login via Firebase.`, 'dashboard');
+          toast(`Selamat datang, ${u.nama}!`);
+          render();
+          return;
+        } catch (err) {
+          return toast(`Gagal masuk (${err.code || err.message})`, 'err');
+        }
+      }
+
       const u = db.users.find(x =>
-        (String(x.email || '').trim().toLowerCase() === id || String(x.nip || '').trim().toLowerCase() === id) &&
+        (String(x.email || '').trim().toLowerCase() === id.toLowerCase() || String(x.nip || '').trim().toLowerCase() === id.toLowerCase()) &&
         String(x.pass || '').trim() === pass
       );
-      if (!u) return toast('Email/NIP atau kata sandi salah!', 'err');
+      if (!u) return toast('Email/NIP atau kata sandi salah! Pastikan firebaseConfig sudah ditempel.', 'err');
       if (u.status === 'pending') return toast('Akun menunggu verifikasi Admin!', 'err');
       state.user = u;
       db.activeSchoolId = u.sekolahId || db.activeSchoolId;
@@ -330,15 +352,24 @@
       render();
     };
 
-    window.doRegister = (e) => {
+    window.doRegister = async (e) => {
       e.preventDefault();
       saveRegDraftFromDOM();
       const d = state.regDraft;
       if (!d.nama || !d.email || !d.pass) return toast('Lengkapi Nama, Email, dan Sandi!', 'err');
       if (d.pass.length < 6) return toast('Kata sandi minimal 6 karakter!', 'err');
-      if (db.users.some(x => String(x.email || '').toLowerCase() === d.email.trim().toLowerCase())) {
-        return toast('Email sudah terdaftar! Silakan langsung Masuk (Login) atau gunakan email lain.', 'err');
+
+      if (fbAuth && fbMod) {
+        try {
+          await fbMod.createUserWithEmailAndPassword(fbAuth, d.email.trim(), d.pass.trim());
+        } catch (err) {
+          if (err.code === 'auth/email-already-in-use') {
+            return toast('Email sudah terdaftar di Firebase! Silakan langsung Masuk (Login).', 'err');
+          }
+          return toast(`Gagal daftar (${err.code || err.message})`, 'err');
+        }
       }
+
       const newUser = {
         id: 'u_' + Date.now(),
         nama: d.nama.trim(),
@@ -365,7 +396,8 @@
       render();
     };
 
-    window.logout = () => {
+    window.logout = async () => {
+      if (fbAuth && fbMod) { try { await fbMod.signOut(fbAuth); } catch {} }
       state.user = null;
       state.notifOpen = false;
       state.sidebarOpen = false;
@@ -412,7 +444,6 @@
                   <button type="button" onclick="toggleLoginPass()" title="Tampilkan/Sembunyikan Sandi" class="absolute right-3 top-2.5 text-base cursor-pointer select-none">${state.showPass?'👁️':'🙈'}</button>
                 </div>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm">Masuk ke Aplikasi</button>
-                ${IS_PREVIEW ? `<p class="text-[11px] muted text-center pt-1">Demo: <b>admin / admin123</b> atau <b>siti@sekolah.id / 123456</b></p>` : ''}
               </form>
             ` : `
               <form onsubmit="doRegister(event)" class="space-y-2.5">
@@ -476,9 +507,6 @@
       `;
     };
 
-    // =========================================================================
-    // RENDER KONTEN UTAMA
-    // =========================================================================
     const ttdBlock = () => {
       const sch = getSchool(state.user?.sekolahId);
       return `
@@ -1009,9 +1037,6 @@
         <p class="text-xs muted">Seluruh rekap bulanan yang dikirim oleh pengelola pos akan tersimpan di sini.</p>
       </div>`;
 
-    // =========================================================================
-    // RENDER UTAMA (LAYOUT + SIDEBAR HAK AKSES)
-    // =========================================================================
     const navItem = (id, icon, label) => `
       <button onclick="goMenu('${id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold transition ${
         state.menu === id ? 'bg-cyan-500 text-slate-950 font-bold' : 'hover:bg-slate-800/60 muted'
@@ -1134,7 +1159,9 @@
         </div>`;
     }
 
+    window.render = render;
     render();
+    initFirebase();
   </script>
 </body>
 </html>

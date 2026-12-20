@@ -60,6 +60,9 @@
   <div id="toast" class="fixed bottom-4 right-4 z-[9999] hidden px-4 py-3 rounded-xl text-sm font-bold shadow-xl"></div>
 
   <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
     // =========================================================
     // PENGATURAN MODE: Ubah IS_PREVIEW = false saat deploy Vercel
     // =========================================================
@@ -72,6 +75,16 @@
   messagingSenderId: "215124141617",
   appId: "1:215124141617:web:10ebd2694d776b5b289710"
 };
+
+    let fbAuth = null;
+    if (!IS_PREVIEW && firebaseConfig.apiKey !== "GANTI_DENGAN_API_KEY") {
+      try {
+        const fbApp = initializeApp(firebaseConfig);
+        fbAuth = getAuth(fbApp);
+      } catch (e) {
+        console.error("Gagal init Firebase:", e);
+      }
+    }
 
     const STORAGE_KEY = "simkeu_sekolah_pro_v10";
     const THEME_PALETTE = ["#06b6d4", "#8b5cf6", "#10b981", "#f59e0b", "#ec4899", "#3b82f6", "#ef4444", "#14b8a6"];
@@ -185,7 +198,7 @@
         (type === "error" ? "bg-rose-600 text-white" : type === "success" ? "bg-emerald-600 text-white" : "bg-cyan-500 text-slate-950");
       el.classList.remove("hidden");
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 3000);
+      window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 4000);
     }
 
     function applyTheme() {
@@ -212,13 +225,59 @@
         </div>`;
     }
 
-    // AUTH
-    function handleLogin(e) {
+    // AUTH (Mendukung Firebase Auth saat IS_PREVIEW = false)
+    async function handleLogin(e) {
       e.preventDefault();
-      const id = document.getElementById("loginId").value.trim().toLowerCase();
+      const id = document.getElementById("loginId").value.trim();
       const pw = document.getElementById("loginPw").value;
-      const found = db.pengelola.find(u => (u.email.toLowerCase() === id || u.nip.toLowerCase() === id) && u.password === pw);
-      if (!found) return showToast("Email/NIP atau sandi salah!", "error");
+
+      // 1. Cek Firebase Auth terlebih dahulu jika mode produksi
+      if (!IS_PREVIEW && fbAuth && id.includes("@")) {
+        try {
+          const cred = await signInWithEmailAndPassword(fbAuth, id, pw);
+          const u = cred.user;
+          let found = db.pengelola.find(x => x.email.toLowerCase() === id.toLowerCase());
+          if (!found) {
+            found = {
+              id: u.uid,
+              name: u.displayName || id.split("@")[0],
+              nip: "-",
+              email: u.email,
+              password: "",
+              role: "admin",
+              schoolId: db.schools[0]?.id || "sd1",
+              jenisGuru: "-",
+              mapel: "",
+              kelas: "-",
+              rombel: "-",
+              tugas: "admin",
+              tugasManual: "",
+              status: "approved",
+              themeColor: "#06b6d4",
+              selfie: ""
+            };
+          }
+          state.user = found;
+          state.activeMenu = found.role === "admin" ? "dashboard" : (found.tugas === "guru_kelas" ? "buku" : found.tugas.startsWith("manual_") ? "manual" : found.tugas);
+          state.activeSubTab = "pembayaran";
+          showToast("Login berhasil! Selamat datang, " + found.name, "success");
+          render();
+          return;
+        } catch (authErr) {
+          console.error("Firebase Auth Error:", authErr);
+          return showToast("Gagal login: " + (authErr.code || authErr.message), "error");
+        }
+      }
+
+      // 2. Fallback cek akun lokal (untuk Preview / akun NIP lokal)
+      const idLower = id.toLowerCase();
+      const found = db.pengelola.find(u => (u.email.toLowerCase() === idLower || u.nip.toLowerCase() === idLower) && u.password === pw);
+      if (!found) {
+        if (!IS_PREVIEW && !fbAuth) {
+          return showToast("Konfigurasi firebaseConfig belum diisi di index.html!", "error");
+        }
+        return showToast("Email/NIP atau sandi salah!", "error");
+      }
       if (found.status === "pending") return showToast("Akun Anda sedang menunggu verifikasi Admin.", "info");
       if (found.status === "rejected") return showToast("Pendaftaran akun Anda ditolak Admin.", "error");
       state.user = found;

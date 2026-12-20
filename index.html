@@ -45,7 +45,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, collection, addDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     // KONFIGURASI APLIKASI
     const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY / PUBLISH agar terhubung murni ke Firebase tanpa data dummy
@@ -138,6 +138,7 @@
       sidebarOpen: false,
       sidebarDesktopOpen: true,
       payMenuOpen: true,
+      notifOpen: false,
       filterKelas: 'Semua Kelas',
       filterBulan: new Date().getMonth() + 1,
       selfieDataUrl: null,
@@ -396,6 +397,10 @@
         const cred = await signInWithEmailAndPassword(fbAuth, id, pass);
         state.user = { role: 'admin', nama: cred.user.email, email: cred.user.email, pos_akses: 'all' };
         state.activeMenu = 'dashboard';
+        try {
+          const snap = await getDocs(collection(fbDb, 'users_pengelola'));
+          state.pengelola = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } catch (_) {}
         showToast('Login Admin berhasil!');
         render();
       } catch (authErr) {
@@ -455,6 +460,22 @@
       state.blinkDetected = false;
       state.authMode = 'login';
       showToast('Pendaftaran berhasil! Menunggu verifikasi Admin.');
+      render();
+    };
+
+    const verifikasiAkun = async (id, status) => {
+      const target = state.pengelola.find(x => x.id === id);
+      if (target) target.status_verifikasi = status;
+      if (!IS_PREVIEW && fbDb) {
+        try {
+          await updateDoc(doc(fbDb, 'users_pengelola', id), { status_verifikasi: status });
+        } catch (err) {
+          showToast('Gagal update ke Firestore: ' + err.message, 'error');
+          return;
+        }
+      }
+      showToast(status === 'approved' ? 'Akun berhasil disetujui & aktif!' : 'Akun ditolak.', status === 'approved' ? 'success' : 'error');
+      state.notifOpen = false;
       render();
     };
 
@@ -1038,7 +1059,7 @@
         content = `
           <div class="space-y-5">
             <div class="p-6 rounded-3xl neon-card text-white">
-              <h2 class="text-2xl font-extrabold text-cyan-400 neon-glow">Dashboard Eksekutif (Neon Mode)</h2>
+              <h2 class="text-2xl font-extrabold text-cyan-400 neon-glow">Sistem Keuangan Digital</h2>
               <p class="text-xs text-slate-300 mt-1">${state.settings.nama_sekolah} • Tahun Ajaran ${state.settings.tahun_ajaran}</p>
               ${pendingCount > 0 ? `<button onclick="state.activeMenu='pengelola'; window.render();" class="mt-3 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">🔔 ${pendingCount} Akun Menunggu Verifikasi</button>` : ''}
             </div>
@@ -1106,8 +1127,8 @@
                     </div>
                   </div>
                   <div class="flex gap-2">
-                    ${p.status_verifikasi !== 'approved' ? `<button onclick="state.pengelola.find(x=>x.id==='${p.id}').status_verifikasi='approved'; showToast('Akun diverifikasi'); window.render();" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Setujui</button>` : ''}
-                    ${p.status_verifikasi === 'pending' ? `<button onclick="state.pengelola.find(x=>x.id==='${p.id}').status_verifikasi='rejected'; showToast('Akun ditolak', 'error'); window.render();" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Tolak</button>` : ''}
+                    ${p.status_verifikasi !== 'approved' ? `<button onclick="verifikasiAkun('${p.id}', 'approved')" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Setujui</button>` : ''}
+                    ${p.status_verifikasi === 'pending' ? `<button onclick="verifikasiAkun('${p.id}', 'rejected')" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Tolak</button>` : ''}
                   </div>
                 </div>
               `).join('')}
@@ -1208,9 +1229,36 @@
           </aside>
 
           <div class="flex-1 flex flex-col min-w-0">
-            <header class="h-14 px-4 flex items-center justify-between border-b ${isAdmin ? 'border-slate-800 bg-slate-900/80' : 'bg-white border-slate-200'} no-print">
+            <header class="h-14 px-4 flex items-center justify-between border-b ${isAdmin ? 'border-slate-800 bg-slate-900/80' : 'bg-white border-slate-200'} no-print relative">
               <button onclick="if(window.innerWidth<1024){state.sidebarOpen=!state.sidebarOpen;}else{state.sidebarDesktopOpen=!state.sidebarDesktopOpen;} window.render();" class="px-3 py-1.5 rounded-lg text-sm font-bold ${isAdmin ? 'bg-slate-800 text-cyan-400' : 'bg-slate-100 text-slate-800'}">☰ Menu</button>
-              <span class="text-sm font-extrabold">${isAdmin ? 'Admin Neon Mode' : activeMeta.label}</span>
+              <div class="flex items-center gap-3">
+                <div class="relative">
+                  <button onclick="state.notifOpen=!state.notifOpen; window.render();" class="relative p-2 rounded-xl ${isAdmin ? 'bg-slate-800 text-cyan-400 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}" title="Notifikasi">
+                    <span>🔔</span>
+                    ${(isAdmin && pendingCount > 0) ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">${pendingCount}</span>` : ''}
+                  </button>
+                  ${state.notifOpen ? `
+                    <div class="absolute right-0 mt-2 w-72 rounded-2xl shadow-2xl border z-50 overflow-hidden ${isAdmin ? 'bg-slate-900 border-cyan-500/30 text-white' : 'bg-white border-slate-200 text-slate-800'}">
+                      <div class="px-4 py-2.5 border-b ${isAdmin ? 'border-slate-800' : 'border-slate-100'} flex items-center justify-between">
+                        <span class="text-xs font-extrabold">Notifikasi</span>
+                        <button onclick="state.notifOpen=false; window.render();" class="text-xs opacity-70 hover:opacity-100">✕</button>
+                      </div>
+                      <div class="max-h-64 overflow-y-auto divide-y ${isAdmin ? 'divide-slate-800' : 'divide-slate-100'}">
+                        ${isAdmin ? (pendingCount > 0 ? state.pengelola.filter(p => p.status_verifikasi === 'pending').map(p => `
+                          <button onclick="state.activeMenu='pengelola'; state.notifOpen=false; window.render();" class="w-full text-left px-4 py-3 hover:bg-white/5 text-xs space-y-0.5">
+                            <p class="font-bold text-amber-400">Pendaftar Baru Menunggu Verifikasi</p>
+                            <p>${p.nama} (${p.pos_akses})</p>
+                          </button>
+                        `).join('') : '<p class="px-4 py-4 text-xs text-center opacity-60">Tidak ada pendaftar baru</p>') : '<p class="px-4 py-4 text-xs text-center opacity-60">Belum ada notifikasi baru</p>'}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+                <div class="text-right leading-tight">
+                  <span class="text-sm font-extrabold block">${isAdmin ? 'Admin' : activeMeta.label}</span>
+                  <span class="text-[11px] opacity-75 block truncate max-w-[140px]">${state.user.nama}</span>
+                </div>
+              </div>
             </header>
             <main class="flex-1 p-4 md:p-6 overflow-y-auto">${content}</main>
           </div>
@@ -1222,6 +1270,7 @@
       render,
       handleLogin,
       handleRegister,
+      verifikasiAkun,
       startSelfieCamera,
       captureSelfie,
       logout,

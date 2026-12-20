@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SIMKEU Sekolah Pro - Sistem Keuangan Digital</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     * { font-family: 'Plus Jakarta Sans', sans-serif; box-sizing: border-box; }
@@ -92,7 +93,8 @@
     const POS_LIST = [
       { id: 'buku', label: 'Buku Sekolah', icon: '📘', color: '#06b6d4' },
       { id: 'atribut', label: 'Atribut Sekolah', icon: '🎒', color: '#8b5cf6' },
-      { id: 'seragam', label: 'Olahraga & Batik', icon: '👕', color: '#10b981' },
+      { id: 'olahraga', label: 'Baju Olahraga', icon: '🏃', color: '#10b981' },
+      { id: 'batik', label: 'Baju Batik', icon: '👕', color: '#059669' },
       { id: 'insidental_ppg', label: 'Insidental & PPG', icon: '📝', color: '#f59e0b' },
       { id: 'dansos', label: 'Dana Sosial', icon: '🤝', color: '#ec4899' },
       { id: 'bos', label: 'Dana BOS', icon: '🏛️', color: '#3b82f6' },
@@ -112,7 +114,8 @@
           nama: 'SD Negeri Kecipir 01',
           kepsek: 'Ika Helnayadi Mansur, M.Pd',
           nipKepsek: '19850701201101006',
-          alamat: 'Kecipir, Kec. Losari, Kab. Brebes'
+          alamat: 'Kecipir, Kec. Losari, Kab. Brebes',
+          peraturan: '1. Pembayaran dicatat setiap hari.\n2. Rekap dikirim ke Admin setiap akhir bulan.\n3. Seluruh transaksi wajib sesuai bukti.'
         }
       ],
       pengelola: [
@@ -127,8 +130,8 @@
       barang: [
         { id: 'b1', pos: 'buku', nama: 'Buku Tema 1', hargaBeli: 20000, hargaJual: 25000 },
         { id: 'b2', pos: 'atribut', nama: 'Topi & Dasi', hargaBeli: 25000, hargaJual: 35000 },
-        { id: 'b3', pos: 'seragam', sub: 'olahraga', nama: 'Setelan Olahraga', hargaBeli: 85000, hargaJual: 110000 },
-        { id: 'b4', pos: 'seragam', sub: 'batik', nama: 'Baju Batik Sekolah', hargaBeli: 65000, hargaJual: 85000 }
+        { id: 'b3', pos: 'olahraga', nama: 'Setelan Olahraga', hargaBeli: 85000, hargaJual: 110000 },
+        { id: 'b4', pos: 'batik', nama: 'Baju Batik Sekolah', hargaBeli: 65000, hargaJual: 85000 }
       ],
       transaksi: [
         { id: 't1', pos: 'buku', sub: '', kelas: 'Kelas 1', rombel: 'A', siswaNama: 'Budi Santoso', tgl: '2026-12-02', item: 'Buku Tema 1', harga: 25000, bayar: 25000 },
@@ -179,6 +182,7 @@
       openCats: { utama: true, pembayaran: true, kas: true, laporan: true },
       openSchools: { 'sch-1': true },
       filterKelas: 'Kelas 1',
+      filterSiswaKelas: 'Semua',
       filterBulan: new Date().getMonth(),
       selectedSiswaIdx: 0,
       selectedItem: '',
@@ -419,10 +423,56 @@
         db.sekolah[0].nama = f.nama.value.trim();
         db.sekolah[0].kepsek = f.kepsek.value.trim();
         db.sekolah[0].nipKepsek = f.nipKepsek.value.trim();
+        db.sekolah[0].peraturan = f.peraturan.value.trim();
         saveDB();
-        toast('Pengaturan sekolah berhasil diperbarui!');
+        toast('Pengaturan & Peraturan sekolah berhasil diperbarui!');
         render();
       }
+    };
+
+    window.downloadTemplateSiswa = () => {
+      if (typeof XLSX === 'undefined') return toast('Library Excel belum siap, coba beberapa detik lagi.', 'err');
+      const data = [
+        ['No', 'NIS', 'Nama Siswa', 'Kelas', 'Rombel'],
+        [1, '2001', 'Ahmad Fauzi', 'Kelas 1', 'A'],
+        [2, '2002', 'Siti Nurhaliza', 'Kelas 1', 'A'],
+        [3, '2003', 'Rizky Pratama', 'Kelas 2', 'B']
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 28 }, { wch: 12 }, { wch: 10 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Template Siswa');
+      XLSX.writeFile(wb, 'Template_Data_Siswa_SIMKEU.xlsx');
+      toast('Template Excel berhasil diunduh!');
+    };
+
+    window.importExcelSiswa = (input) => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const wb = XLSX.read(ev.target.result, { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+          let added = 0;
+          rows.forEach(r => {
+            const nama = String(r['Nama Siswa'] || r['Nama'] || '').trim();
+            if (!nama) return;
+            const nis = String(r['NIS'] || '').trim();
+            const kelas = String(r['Kelas'] || state.filterKelas).trim();
+            const rombel = String(r['Rombel'] || 'A').trim();
+            db.siswa.push({ id: 's-' + Date.now() + '-' + added, nama, nis, kelas, rombel, sekolahId: state.user?.sekolahId || 'sch-1' });
+            added++;
+          });
+          saveDB();
+          toast(`${added} data siswa berhasil diimport dari Excel!`);
+          render();
+        } catch (err) {
+          toast('Gagal membaca file Excel: ' + err.message, 'err');
+        }
+      };
+      reader.readAsArrayBuffer(file);
     };
 
     window.tambahSiswa = (e) => {
@@ -611,7 +661,7 @@
     // RENDER HALAMAN KONTEN
     // =========================================================================
     const renderDashboard = () => {
-      const posStats = ['buku', 'atribut', 'seragam'].map(pid => {
+      const posStats = ['buku', 'atribut', 'olahraga', 'batik'].map(pid => {
         const pInfo = POS_LIST.find(p => p.id === pid);
         const trx = db.transaksi.filter(t => t.pos === pid);
         const kurang = trx.reduce((a, t) => a + Math.max(0, t.harga - t.bayar), 0);
@@ -676,47 +726,49 @@
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <form onsubmit="updateSekolahUtama(event)" class="surface border rounded-2xl p-4 space-y-2">
-              <h3 class="font-bold text-sm text-cyan-400 mb-2">Edit Pengaturan Sekolah Utama</h3>
+              <h3 class="font-bold text-sm text-cyan-400 mb-2">Edit Pengaturan & Peraturan Sekolah</h3>
               <input name="nama" value="${esc(s0.nama)}" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
               <input name="kepsek" value="${esc(s0.kepsek)}" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
               <input name="nipKepsek" value="${esc(s0.nipKepsek)}" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <textarea name="peraturan" rows="3" placeholder="Peraturan Sekolah..." class="input-el w-full px-3 py-2 rounded-xl border text-xs">${esc(s0.peraturan || '')}</textarea>
               <button class="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Simpan Pengaturan</button>
             </form>
             <form onsubmit="simpanSekolah(event)" class="surface border rounded-2xl p-4 space-y-2">
               <h3 class="font-bold text-sm text-cyan-400 mb-2">Tambah Sekolah Baru (Satpendik)</h3>
               <input name="nama" placeholder="Nama Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
               <input name="kepsek" placeholder="Nama Kepala Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
-              <input name="nipKepsek" placeholder="NIP Kepsek" class="input-el w-full px-3 py-2 rounded-xl border text-xs" />
-              <input name="alamat" placeholder="Alamat" class="input-el w-full px-3 py-2 rounded-xl border text-xs" />
-              <button class="w-full py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Buat Sekolah Baru</button>
+              <input name="nipKepsek" placeholder="NIP Kepala Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <input name="alamat" placeholder="Alamat Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" />
+              <button class="w-full py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">+ Tambah Sekolah</button>
             </form>
           </div>
 
-          <div class="space-y-2">
+          <div class="surface border rounded-2xl p-4 space-y-3">
+            <h3 class="font-bold text-sm text-cyan-400">Verifikasi & Daftar Akun per Satpendik</h3>
             ${db.sekolah.map(sch => {
-              const users = db.pengelola.filter(u => u.sekolahId === sch.id && u.role !== 'admin');
+              const akunList = db.pengelola.filter(u => u.sekolahId === sch.id && u.role !== 'admin');
               const isOpen = !!state.openSchools[sch.id];
               return `
-                <div class="surface border rounded-2xl overflow-hidden">
-                  <button onclick="toggleSchoolAcc('${sch.id}')" class="w-full flex justify-between items-center p-4 font-bold text-sm">
-                    <span>🏫 ${esc(sch.nama)} (${users.length} Akun)</span>
+                <div class="border rounded-xl overflow-hidden ${db.theme==='light'?'border-slate-300':'border-slate-700'}">
+                  <button onclick="toggleSchoolAcc('${sch.id}')" class="w-full flex justify-between items-center px-4 py-3 font-bold text-xs input-el">
+                    <span>🏫 ${esc(sch.nama)} (${akunList.length} Akun)</span>
                     <span>${isOpen ? '▼' : '▶'}</span>
                   </button>
                   ${isOpen ? `
-                    <div class="p-4 pt-0 space-y-2">
-                      ${users.length === 0 ? `<p class="text-xs muted">Belum ada akun terdaftar.</p>` : users.map(u => `
-                        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border tbl-row">
-                          <div class="flex items-center gap-3">
-                            ${u.selfie ? `<img src="${u.selfie}" class="w-10 h-10 rounded-full object-cover" />` : `<div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${u.color}">${esc(u.nama[0])}</div>`}
+                    <div class="p-3 space-y-2 overflow-x-auto">
+                      ${akunList.length === 0 ? `<p class="text-xs muted">Belum ada akun guru terdaftar di sekolah ini.</p>` : akunList.map(u => `
+                        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border tbl-row">
+                          <div class="flex items-center gap-2.5">
+                            ${u.selfie ? `<img src="${u.selfie}" class="w-10 h-10 rounded-lg object-cover border" />` : `<div class="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white" style="background:${u.color||'#06b6d4'}">${esc((u.nama||'G')[0])}</div>`}
                             <div>
-                              <p class="text-sm font-bold">${esc(u.nama)} <span class="text-[10px] px-2 py-0.5 rounded-full ${u.status==='approved'?'bg-emerald-500/20 text-emerald-400':u.status==='pending'?'bg-amber-500/20 text-amber-400':'bg-rose-500/20 text-rose-400'}">${u.status}</span></p>
-                              <p class="text-[11px] muted">${esc(u.jabatan)} ${u.mapel ? '('+esc(u.mapel)+')' : ''} • ${esc(u.kelas)} • Tugas: ${esc(u.tugas)}</p>
+                              <div class="text-xs font-bold">${esc(u.nama)} <span class="px-1.5 py-0.5 rounded text-[10px] ${u.status==='approved'?'bg-emerald-600 text-white':u.status==='rejected'?'bg-rose-600 text-white':'bg-amber-500 text-slate-950'}">${u.status}</span></div>
+                              <div class="text-[10px] muted">${esc(u.jabatan)}${u.mapel?' ('+esc(u.mapel)+')':''} • ${esc(u.kelas)} ${esc(u.rombel)} • ${esc(u.email)}</div>
                             </div>
                           </div>
                           <div class="flex gap-1.5">
-                            ${u.status !== 'approved' ? `<button onclick="verifikasiAkun('${u.id}','approved')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Setujui</button>` : ''}
-                            ${u.status === 'pending' ? `<button onclick="verifikasiAkun('${u.id}','rejected')" class="px-3 py-1 rounded-lg bg-amber-600 text-white text-xs font-bold">Tolak</button>` : ''}
-                            <button onclick="hapusAkun('${u.id}')" class="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold">Hapus</button>
+                            ${u.status !== 'approved' ? `<button onclick="verifikasiAkun('${u.id}','approved')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">Setujui</button>` : ''}
+                            ${u.status !== 'rejected' ? `<button onclick="verifikasiAkun('${u.id}','rejected')" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold">Tolak</button>` : ''}
+                            <button onclick="hapusAkun('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold">Hapus</button>
                           </div>
                         </div>
                       `).join('')}
@@ -730,8 +782,26 @@
       `;
     };
 
-    const renderDataSiswa = () => `
+    const renderDataSiswa = () => {
+      const filteredSiswa = state.filterSiswaKelas === 'Semua' ? db.siswa : db.siswa.filter(s => s.kelas === state.filterSiswaKelas);
+      return `
       <div class="space-y-4">
+        <div class="surface border rounded-2xl p-4 flex flex-wrap justify-between items-center gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-bold text-cyan-400">Filter Kelas:</span>
+            <select onchange="state.filterSiswaKelas=this.value;render();" class="input-el px-3 py-1.5 rounded-xl border text-xs">
+              <option value="Semua" ${state.filterSiswaKelas==='Semua'?'selected':''}>Semua Kelas</option>
+              ${KELAS_LIST.map(k => `<option value="${k}" ${state.filterSiswaKelas===k?'selected':''}>${k}</option>`).join('')}
+            </select>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="downloadTemplateSiswa()" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">📥 Download Template Excel</button>
+            <label class="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
+              📤 Import Excel
+              <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importExcelSiswa(this)" />
+            </label>
+          </div>
+        </div>
         <form onsubmit="tambahSiswa(event)" class="surface border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-2">
           <input name="nama" placeholder="Nama Siswa" class="input-el px-3 py-2 rounded-xl border text-xs sm:col-span-2" required />
           <input name="nis" placeholder="NIS" class="input-el px-3 py-2 rounded-xl border text-xs" />
@@ -743,7 +813,7 @@
           <table class="w-full text-xs text-left">
             <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">NIS</th><th class="p-2">Nama Siswa</th><th class="p-2">Kelas</th><th class="p-2">Aksi</th></tr></thead>
             <tbody>
-              ${db.siswa.map((s, i) => `
+              ${filteredSiswa.map((s, i) => `
                 <tr class="tbl-row border-b">
                   <td class="p-2">${i + 1}</td><td class="p-2">${esc(s.nis)}</td><td class="p-2 font-semibold">${esc(s.nama)}</td>
                   <td class="p-2">${esc(s.kelas)} ${esc(s.rombel)}</td>
@@ -754,7 +824,8 @@
           </table>
         </div>
       </div>
-    `;
+      `;
+    };
 
     const renderPosBarang = (posId, posLabel) => {
       const items = db.barang.filter(b => b.pos === posId);
@@ -981,7 +1052,8 @@
       else if (state.menu === 'siswa') content = renderDataSiswa();
       else if (state.menu === 'buku') content = renderPosBarang('buku', 'Buku Sekolah');
       else if (state.menu === 'atribut') content = renderPosBarang('atribut', 'Atribut Sekolah');
-      else if (state.menu === 'seragam') content = renderPosBarang('seragam', 'Olahraga & Batik');
+      else if (state.menu === 'olahraga') content = renderPosBarang('olahraga', 'Baju Olahraga');
+      else if (state.menu === 'batik') content = renderPosBarang('batik', 'Baju Batik');
       else if (state.menu === 'insidental_ppg') content = renderInsidentalPPG();
       else if (state.menu === 'dansos') content = renderKasSimple('dansos', 'Dana Sosial');
       else if (state.menu === 'bos') content = renderKasSimple('bos', 'Dana BOS');
@@ -1028,7 +1100,8 @@
                 ${navItem('buku', '📘', 'Buku Sekolah')}
                 ${navItem('tabungan', '💰', 'Tabungan Siswa')}
                 ${navItem('atribut', '🎒', 'Atribut Sekolah')}
-                ${navItem('seragam', '👕', 'Olahraga & Batik')}
+                ${navItem('olahraga', '🏃', 'Baju Olahraga')}
+                ${navItem('batik', '👕', 'Baju Batik')}
               `)}
               ${catBtn('kas', 'Kas & Operasional', `
                 ${navItem('insidental_ppg', '📝', 'Insidental & PPG')}

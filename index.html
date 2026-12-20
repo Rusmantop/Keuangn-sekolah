@@ -171,6 +171,45 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) { console.warn(e); }
     };
 
+    // Bunyi Notifikasi Halus (Web Audio API - tanpa URL eksternal)
+    const playNotifSound = (type = 'ok') => {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        const now = ctx.currentTime;
+        if (type === 'err') {
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(180, now + 0.18);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.start(now); osc.stop(now + 0.2);
+        } else {
+          osc.frequency.setValueAtTime(587.33, now);
+          osc.frequency.setValueAtTime(880, now + 0.08);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now); osc.stop(now + 0.25);
+        }
+      } catch {}
+    };
+
+    // Simpan Log Notifikasi Aktivitas (Login, Daftar, Pembayaran)
+    const pushNotifLog = (title, desc, target = 'dashboard') => {
+      if (!db.notifLog) db.notifLog = [];
+      db.notifLog.unshift({ id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), title, desc, target, waktu: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) });
+      if (db.notifLog.length > 30) db.notifLog.length = 30;
+      saveDB();
+    };
+
+    // Cek Peringatan Akhir Bulan (tanggal >= 25)
+    const isEndOfMonth = () => new Date().getDate() >= 25;
+
     const state = {
       user: null,
       authTab: 'login',
@@ -191,26 +230,27 @@
       regEmail: '',
       regPass: '',
       regSekolahId: '',
+      regJabatan: 'Guru Kelas',
+      regMapel: MAPEL_LIST[0],
       regKelas: 'Kelas 1',
       regRombel: 'A',
-      regMapel: MAPEL_LIST[0],
-      regTugasManual: '',
-      regJabatan: 'Guru Kelas',
       regTugas: 'none',
+      regTugasManual: '',
       regSelfie: '',
       cameraStream: null
     };
 
     const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-    const toast = (msg, type = 'ok') => {
+    const toast = (msg, type = 'ok', withSound = true) => {
       const el = document.getElementById('toast');
+      if (withSound) playNotifSound(type);
       if (!el) return;
       el.className = `no-print fixed bottom-5 right-5 z-[100] px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl ${type === 'err' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`;
-      el.textContent = msg;
+      el.textContent = (type === 'err' ? '⚠️ ' : '🔔 ') + msg;
       el.classList.remove('hidden');
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
     };
 
     const getSchool = (id) => db.sekolah.find(s => s.id === id) || db.sekolah[0] || { nama: 'SD Negeri Kecipir 01', kepsek: 'Ika Helnayadi Mansur, M.Pd', nipKepsek: '19850701201101006' };
@@ -220,24 +260,23 @@
     };
 
     // =========================================================================
-    // NOTIFIKASI (getNotifs & markNotifRead)
+    // NOTIFIKASI (Muncul di SEMUA Akun)
     // =========================================================================
     const getNotifs = () => {
       const list = [];
-      if (state.user?.role === 'admin') {
-        db.pengelola.filter(u => u.status === 'pending').forEach(u => {
-          list.push({ id: `pend-${u.id}`, title: `Pendaftar Baru: ${u.nama}`, desc: `${u.jabatan} • Menunggu verifikasi`, target: 'sekolah_verifikasi' });
-        });
-        db.arsip.filter(a => a.tujuan === 'admin').forEach(a => {
-          list.push({ id: `ars-${a.id}`, title: `Laporan Masuk: ${a.posLabel}`, desc: `Dari ${a.pengirim} (${a.kelas})`, target: 'arsip' });
-        });
-      } else if (state.user) {
-        if (state.user.tugas === 'buku' || state.user.tugas === 'tabungan') {
-          db.arsip.filter(a => a.tujuan === state.user.tugas).forEach(a => {
-            list.push({ id: `ars-${a.id}`, title: `Rekap ${a.posLabel} Masuk`, desc: `Dari ${a.pengirim} (${a.kelas})`, target: state.user.tugas });
-          });
-        }
+      if (isEndOfMonth()) {
+        const bln = BULAN_LIST[new Date().getMonth()];
+        list.push({ id: `eom-${new Date().getFullYear()}-${new Date().getMonth()}`, title: `⏰ Peringatan Akhir Bulan (${bln})`, desc: 'Segera kirim rekap laporan bulanan ke Admin!', target: 'arsip' });
       }
+      db.pengelola.filter(u => u.status === 'pending').forEach(u => {
+        list.push({ id: `pend-${u.id}`, title: `Pendaftar Baru: ${u.nama}`, desc: `${u.jabatan} • Menunggu verifikasi`, target: 'verifikasi_akun' });
+      });
+      db.arsip.forEach(a => {
+        list.push({ id: `ars-${a.id}`, title: `Laporan Masuk: ${a.posLabel}`, desc: `Dari ${a.pengirim} (${a.kelas})`, target: a.tujuan === 'admin' ? 'arsip' : a.tujuan });
+      });
+      (db.notifLog || []).forEach(l => {
+        list.push({ id: l.id, title: l.title, desc: `${l.desc} • ${l.waktu}`, target: l.target });
+      });
       return list.filter(n => !db.readNotifs.includes(n.id));
     };
 
@@ -328,6 +367,8 @@
           if (found.status === 'pending') return toast('Akun Anda masih menunggu verifikasi Admin!', 'err');
           if (found.status === 'rejected') return toast('Akun Anda ditolak oleh Admin.', 'err');
           state.user = found;
+          pushNotifLog(`Login Berhasil: ${found.nama}`, `Masuk sebagai ${found.role === 'admin' ? 'Admin' : found.jabatan}`, 'dashboard');
+          toast(`Selamat datang, ${found.nama}!`);
           saveDB();
           render();
           return;
@@ -337,6 +378,8 @@
         if (user.status === 'pending') return toast('Akun masih menunggu verifikasi Admin!', 'err');
         if (user.status === 'rejected') return toast('Akun Anda ditolak oleh Admin.', 'err');
         state.user = user;
+        pushNotifLog(`Login Berhasil: ${user.nama}`, `Masuk sebagai ${user.role === 'admin' ? 'Admin' : user.jabatan}`, 'dashboard');
+        toast(`Selamat datang, ${user.nama}!`);
         render();
       } catch (err) {
         toast(`Gagal masuk (${err.code || err.message})`, 'err');
@@ -373,6 +416,7 @@
           await setDoc(doc(fbDb, 'users_pengelola', newUser.id), newUser);
         }
         db.pengelola.push(newUser);
+        pushNotifLog(`Pendaftaran Baru: ${nama}`, `${jabatan} • Menunggu verifikasi Admin`, 'verifikasi_akun');
         saveDB();
         state.regSelfie = '';
         state.regNama = '';
@@ -513,12 +557,14 @@
     window.simpanPembayaran = (e, pos, sub = '') => {
       e.preventDefault();
       const f = e.target;
+      const bayar = Number(f.bayar.value || 0);
       db.transaksi.push({
         id: 't-' + Date.now(), pos, sub, kelas: f.kelas.value, rombel: 'A',
         siswaNama: f.siswaNama.value, tgl: f.tgl.value, item: f.item.value,
-        harga: Number(f.harga.value || 0), bayar: Number(f.bayar.value || 0)
+        harga: Number(f.harga.value || 0), bayar
       });
-      saveDB(); toast('Pembayaran tersimpan!'); render();
+      pushNotifLog(`Pembayaran ${pos.toUpperCase()}`, `${f.siswaNama.value} (${f.kelas.value}) • ${rp(bayar)}`, pos === 'olahraga' || pos === 'batik' ? 'olahraga_batik' : pos);
+      saveDB(); toast(`Pembayaran ${rp(bayar)} dari ${f.siswaNama.value} tersimpan!`); render();
     };
 
     window.simpanKas = (e, tipe) => {
@@ -533,6 +579,7 @@
       } else {
         db[tipe].push(obj);
       }
+      pushNotifLog(`Transaksi ${tipe.replace('manual:','').toUpperCase()}`, `Masuk ${rp(obj.masuk)} / Keluar ${rp(obj.keluar)}`, tipe === 'insidental' ? 'insidental_ppg' : tipe);
       saveDB(); toast('Transaksi berhasil disimpan.'); render();
     };
 
@@ -699,12 +746,17 @@
       });
       const totLaba = posStats.reduce((a, p) => a + p.laba, 0);
       const totKurang = posStats.reduce((a, p) => a + p.kurang, 0);
-
       return `
         <div class="space-y-4">
-          <div class="surface border rounded-2xl p-5">
-            <h2 class="text-xl font-extrabold text-cyan-400">Sistem Keuangan Digital</h2>
-            <p class="text-xs muted mt-1">${esc(getSchool(state.user?.sekolahId).nama)} • Selamat datang, <b>${esc(state.user?.nama)}</b></p>
+          <div class="surface border rounded-2xl p-5 flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <h2 class="text-xl font-extrabold text-cyan-400">Sistem Keuangan Digital</h2>
+              <p class="text-xs muted mt-1">${esc(getSchool(state.user?.sekolahId).nama)} • Selamat datang, <b>${esc(state.user?.nama)}</b></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="goMenu('pengaturan_sekolah')" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">⚙️ Pengaturan Sekolah</button>
+              <button onclick="goMenu('verifikasi_akun')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">✅ Verifikasi Akun</button>
+            </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="surface border rounded-2xl p-4"><p class="text-xs muted">Total Keuntungan Pos</p><p class="text-lg font-extrabold text-emerald-400 mt-1">${rp(totLaba)}</p></div>
@@ -1062,15 +1114,24 @@
               </div>
             </div>
             <table class="w-full text-[11px] text-left">
-              <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Nama Guru</th><th class="p-2">Nominal</th>${Array.from({length:12},(_,i)=>`<th class="p-1 text-center">B${i+1}</th>`).join('')}<th class="p-2">Jumlah</th></tr></thead>
+              <thead class="tbl-head">
+                <tr><th class="p-1.5">No</th><th class="p-1.5">Nama</th><th class="p-1.5">Nominal</th>${BULAN_LIST.map((_,i)=>`<th class="p-1 text-center">B${i+1}</th>`).join('')}<th class="p-1.5">Jumlah</th></tr>
+              </thead>
               <tbody>
                 ${(() => {
                   let grandTotal = 0;
                   const rows = daftarNama.map((g, i) => {
                     const rec = db.ppg[g.key] || { nominal: db.ppgNominalGlobal || 25000, b: Array(12).fill(false) };
-                    const jml = rec.b.filter(Boolean).length * rec.nominal;
-                    grandTotal += jml;
-                    return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2 font-semibold whitespace-nowrap">${esc(g.nama)}<div class="text-[9px] muted">${esc(g.label)}</div></td><td class="p-1"><input type="number" value="${rec.nominal}" onchange="setPPGNominal('${g.key}',this.value)" class="input-el w-20 px-1.5 py-1 rounded border text-[11px]" /></td>${rec.b.map((v, bi) => `<td class="p-1 text-center"><button onclick="togglePPG('${g.key}',${bi})" class="w-6 h-6 rounded ${v?'bg-emerald-500 text-white':'input-el border'}">${v?'✓':''}</button></td>`).join('')}<td class="p-2 font-bold text-emerald-400 whitespace-nowrap">${rp(jml)}</td></tr>`;
+                    const jmlBulan = rec.b.filter(Boolean).length;
+                    const totGuru = jmlBulan * Number(rec.nominal || 0);
+                    grandTotal += totGuru;
+                    return `<tr class="tbl-row border-b">
+                      <td class="p-1.5">${i+1}</td>
+                      <td class="p-1.5 font-semibold whitespace-nowrap">${esc(g.nama)}<div class="text-[9px] muted">${esc(g.label)}</div></td>
+                      <td class="p-1.5"><input type="number" value="${rec.nominal}" onchange="setPPGNominal('${g.key}',this.value)" class="input-el w-20 px-1.5 py-1 rounded border text-[10px]" /></td>
+                      ${rec.b.map((chk, bi) => `<td class="p-1 text-center"><button type="button" onclick="togglePPG('${g.key}',${bi})" class="w-6 h-6 rounded ${chk?'bg-emerald-500 text-slate-950 font-bold':'input-el border'}">${chk?'✓':''}</button></td>`).join('')}
+                      <td class="p-1.5 font-bold text-emerald-400 whitespace-nowrap">${rp(totGuru)}</td>
+                    </tr>`;
                   }).join('');
                   return rows + `<tr class="tbl-head font-extrabold"><td colspan="15" class="p-2 text-right">TOTAL KESELURUHAN SEMUA GURU:</td><td class="p-2 text-emerald-400 whitespace-nowrap">${rp(grandTotal)}</td></tr>`;
                 })()}
@@ -1082,36 +1143,34 @@
       `;
     };
 
-    const renderKasSimple = (tipe, title) => {
+    const renderKasSimple = (tipe, label) => {
       const list = tipe.startsWith('manual:') ? (db.tugasManualKas[tipe] || []) : (db[tipe] || []);
       let saldo = 0;
       const totMasuk = list.reduce((a, x) => a + Number(x.masuk || 0), 0);
       const totKeluar = list.reduce((a, x) => a + Number(x.keluar || 0), 0);
-      const tujuan = tipe === 'tabungan' ? 'tabungan' : 'admin';
-
       return `
-        <div class="surface border rounded-2xl p-4 space-y-4">
-          <div class="flex flex-wrap justify-between items-center gap-2">
-            <h2 class="text-lg font-extrabold text-cyan-400">${esc(title)}</h2>
-            <div class="flex gap-2 no-print">
-              <button onclick="kirimLaporan('${tipe}','${title}','${tujuan}',${totMasuk},${totKeluar})" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">✉️ Kirim Rekap</button>
+        <div class="space-y-4">
+          <div class="surface border rounded-2xl p-4 flex flex-wrap justify-between items-center gap-2 no-print">
+            <h2 class="text-lg font-extrabold text-cyan-400">${esc(label)}</h2>
+            <div class="flex gap-2">
+              <button onclick="kirimLaporan('${tipe}','${label}','${tipe==='tabungan'?'tabungan':'admin'}',${totMasuk},${totKeluar})" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">✉️ Kirim Rekap</button>
               <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 text-xs font-bold">🖨️ Cetak</button>
             </div>
           </div>
-          <form onsubmit="simpanKas(event,'${tipe}')" class="grid grid-cols-1 sm:grid-cols-6 gap-2 no-print">
-            ${(tipe === 'dansos' || tipe === 'tabungan') ? `<select name="kelas" class="input-el px-3 py-2 rounded-xl border text-xs">${KELAS_LIST.map(k => `<option>${k}</option>`).join('')}</select>` : ''}
-            ${tipe === 'tabungan' ? `<input name="siswaNama" placeholder="Nama Siswa" class="input-el px-3 py-2 rounded-xl border text-xs" required />` : `<input name="uraian" placeholder="Uraian" class="input-el px-3 py-2 rounded-xl border text-xs" required />`}
+          <form onsubmit="simpanKas(event,'${tipe}')" class="surface border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-2 no-print">
             <input name="tgl" type="date" value="${new Date().toISOString().slice(0,10)}" class="input-el px-3 py-2 rounded-xl border text-xs" />
+            ${tipe === 'dansos' || tipe === 'tabungan' ? `<select name="kelas" class="input-el px-3 py-2 rounded-xl border text-xs">${KELAS_LIST.map(k=>`<option>${k}</option>`).join('')}</select>` : `<input name="uraian" placeholder="Uraian" class="input-el px-3 py-2 rounded-xl border text-xs" required />`}
+            ${tipe === 'tabungan' ? `<input name="siswaNama" placeholder="Nama Siswa" class="input-el px-3 py-2 rounded-xl border text-xs" required />` : ''}
             <input name="masuk" type="number" placeholder="Masuk" class="input-el px-3 py-2 rounded-xl border text-xs" />
             <input name="keluar" type="number" placeholder="Keluar" class="input-el px-3 py-2 rounded-xl border text-xs" />
             <input name="ket" placeholder="Ket" class="input-el px-3 py-2 rounded-xl border text-xs" />
-            <button class="sm:col-span-6 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">+ Simpan Transaksi</button>
+            <button class="sm:col-span-5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">+ Simpan ${esc(label)}</button>
           </form>
-          <div class="overflow-x-auto">
+          <div class="surface border rounded-2xl p-4 overflow-x-auto">
             <table class="w-full text-xs text-left">
-              <thead class="tbl-head"><tr><th class="p-2">No</th>${(tipe==='dansos'||tipe==='tabungan')?'<th class="p-2">Kelas</th>':''}<th class="p-2">Tgl</th><th class="p-2">${tipe==='tabungan'?'Siswa':'Uraian'}</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
+              <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">${tipe==='dansos'?'Kelas':tipe==='tabungan'?'Siswa':'Uraian'}</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
               <tbody>
-                ${list.map((x, i) => { saldo += (Number(x.masuk || 0) - Number(x.keluar || 0)); return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td>${(tipe==='dansos'||tipe==='tabungan')?`<td class="p-2">${esc(x.kelas)}</td>`:''}<td class="p-2">${x.tgl}</td><td class="p-2">${esc(tipe==='tabungan'?x.siswaNama:x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td></tr>`; }).join('')}
+                ${list.map((x, i) => { saldo += (Number(x.masuk||0) - Number(x.keluar||0)); return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2">${x.tgl}</td><td class="p-2 font-semibold">${esc(x.siswaNama || x.kelas || x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td></tr>`; }).join('')}
               </tbody>
             </table>
             ${renderTTD()}
@@ -1122,19 +1181,97 @@
 
     const renderArsip = () => `
       <div class="surface border rounded-2xl p-4 overflow-x-auto">
-        <h2 class="text-lg font-extrabold text-cyan-400 mb-3">Arsip Laporan Masuk</h2>
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="text-lg font-extrabold text-cyan-400">Arsip Laporan Masuk</h2>
+          <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold no-print">🖨️ Cetak</button>
+        </div>
         <table class="w-full text-xs text-left">
-          <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Tanggal</th><th class="p-2">Pos</th><th class="p-2">Pengirim</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th></tr></thead>
+          <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Pos</th><th class="p-2">Pengirim</th><th class="p-2">Kelas</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th></tr></thead>
           <tbody>
-            ${db.arsip.length === 0 ? `<tr><td colspan="7" class="p-4 text-center muted">Belum ada laporan masuk.</td></tr>` : db.arsip.map((a, i) => `
-              <tr class="tbl-row border-b">
-                <td class="p-2">${i+1}</td><td class="p-2">${a.tgl}</td><td class="p-2 font-bold">${esc(a.posLabel)}</td>
-                <td class="p-2">${esc(a.pengirim)} (${esc(a.kelas)})</td><td class="p-2 text-emerald-400">${rp(a.masuk)}</td>
-                <td class="p-2 text-rose-400">${rp(a.keluar)}</td><td class="p-2 font-bold">${rp(a.saldo)}</td>
-              </tr>
+            ${db.arsip.length === 0 ? `<tr><td colspan="8" class="p-4 text-center muted">Belum ada laporan masuk.</td></tr>` : db.arsip.map((a, i) => `
+              <tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2">${a.tgl}</td><td class="p-2 font-semibold">${esc(a.posLabel)}</td><td class="p-2">${esc(a.pengirim)}</td><td class="p-2">${esc(a.kelas)}</td><td class="p-2 text-emerald-400">${rp(a.masuk)}</td><td class="p-2 text-rose-400">${rp(a.keluar)}</td><td class="p-2 font-bold">${rp(a.saldo)}</td></tr>
             `).join('')}
           </tbody>
         </table>
+        ${renderTTD()}
+      </div>
+    `;
+
+    const renderPengaturanSekolah = () => {
+      const s0 = db.sekolah[0];
+      return `
+        <div class="space-y-4">
+          <div class="surface border rounded-2xl p-4">
+            <h3 class="font-bold text-sm text-cyan-400 mb-3">Pengaturan Logo Aplikasi</h3>
+            <div class="flex flex-wrap items-center gap-4">
+              ${getAppLogoHTML('w-16 h-16')}
+              <div class="space-y-2">
+                <label class="inline-block px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs cursor-pointer">
+                  Upload Logo Baru
+                  <input type="file" accept="image/*" class="hidden" onchange="uploadLogo(this)" />
+                </label>
+                <button onclick="resetLogo()" class="px-4 py-2 rounded-xl bg-slate-700 text-white font-bold text-xs ml-2">Reset Default</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <form onsubmit="updateSekolahUtama(event)" class="surface border rounded-2xl p-4 space-y-2">
+              <h3 class="font-bold text-sm text-cyan-400 mb-2">Edit Pengaturan & Peraturan Sekolah</h3>
+              <input name="nama" value="${esc(s0.nama)}" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <input name="kepsek" value="${esc(s0.kepsek)}" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <input name="nipKepsek" value="${esc(s0.nipKepsek)}" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <textarea name="peraturan" rows="3" placeholder="Peraturan Sekolah..." class="input-el w-full px-3 py-2 rounded-xl border text-xs">${esc(s0.peraturan || '')}</textarea>
+              <button class="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Simpan Pengaturan</button>
+            </form>
+            <form onsubmit="simpanSekolah(event)" class="surface border rounded-2xl p-4 space-y-2">
+              <h3 class="font-bold text-sm text-cyan-400 mb-2">Tambah Sekolah Baru (Satpendik)</h3>
+              <input name="nama" placeholder="Nama Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <input name="kepsek" placeholder="Nama Kepala Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <input name="nipKepsek" placeholder="NIP Kepala Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" required />
+              <input name="alamat" placeholder="Alamat Sekolah" class="input-el w-full px-3 py-2 rounded-xl border text-xs" />
+              <button class="w-full py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">+ Tambah Sekolah</button>
+            </form>
+          </div>
+        </div>
+      `;
+    };
+
+    const renderVerifikasiAkun = () => `
+      <div class="surface border rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-sm text-cyan-400">Verifikasi & Daftar Akun per Satpendik</h3>
+        ${db.sekolah.map(sch => {
+          const akunList = db.pengelola.filter(u => u.sekolahId === sch.id && u.role !== 'admin');
+          const isOpen = !!state.openSchools[sch.id];
+          return `
+            <div class="border rounded-xl overflow-hidden ${db.theme==='light'?'border-slate-300':'border-slate-700'}">
+              <button onclick="toggleSchoolAcc('${sch.id}')" class="w-full flex justify-between items-center px-4 py-3 font-bold text-xs input-el">
+                <span>🏫 ${esc(sch.nama)} (${akunList.length} Akun)</span>
+                <span>${isOpen ? '▼' : '▶'}</span>
+              </button>
+              ${isOpen ? `
+                <div class="p-3 space-y-2 overflow-x-auto">
+                  ${akunList.length === 0 ? `<p class="text-xs muted">Belum ada akun guru terdaftar di sekolah ini.</p>` : akunList.map(u => `
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border tbl-row">
+                      <div class="flex items-center gap-2.5">
+                        ${u.selfie ? `<img src="${u.selfie}" class="w-10 h-10 rounded-lg object-cover border" />` : `<div class="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white" style="background:${u.color||'#06b6d4'}">${esc((u.nama||'G')[0])}</div>`}
+                        <div>
+                          <div class="text-xs font-bold">${esc(u.nama)} <span class="px-1.5 py-0.5 rounded text-[10px] ${u.status==='approved'?'bg-emerald-600 text-white':u.status==='rejected'?'bg-rose-600 text-white':'bg-amber-500 text-slate-950'}">${u.status}</span></div>
+                          <div class="text-[10px] muted">${esc(u.jabatan)}${u.mapel?' ('+esc(u.mapel)+')':''} • ${esc(u.kelas)} ${esc(u.rombel)} • ${esc(u.email)}</div>
+                        </div>
+                      </div>
+                      <div class="flex gap-1.5">
+                        ${u.status !== 'approved' ? `<button onclick="verifikasiAkun('${u.id}','approved')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">Setujui</button>` : ''}
+                        ${u.status !== 'rejected' ? `<button onclick="verifikasiAkun('${u.id}','rejected')" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold">Tolak</button>` : ''}
+                        <button onclick="hapusAkun('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold">Hapus</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
       </div>
     `;
 
@@ -1152,7 +1289,8 @@
       const notifs = getNotifs();
       let content = '';
       if (state.menu === 'dashboard') content = renderDashboard();
-      else if (state.menu === 'pengaturan_sekolah' || state.menu === 'verifikasi_akun' || state.menu === 'sekolah_verifikasi') content = renderSekolahVerifikasi();
+      else if (state.menu === 'pengaturan_sekolah') content = renderPengaturanSekolah();
+      else if (state.menu === 'verifikasi_akun' || state.menu === 'sekolah_verifikasi') content = renderVerifikasiAkun();
       else if (state.menu === 'siswa') content = renderDataSiswa();
       else if (state.menu === 'buku') content = renderPosBarang('buku', 'Buku Sekolah');
       else if (state.menu === 'atribut') content = renderPosBarang('atribut', 'Atribut Sekolah');
@@ -1196,8 +1334,8 @@
               </div>
               ${catBtn('utama', 'Menu Utama', `
                 ${navItem('dashboard', '📊', 'Dashboard')}
-                ${(state.user.role === 'admin' || state.user.email === 'admin') ? navItem('pengaturan_sekolah', '⚙️', 'Pengaturan Sekolah') : ''}
-                ${(state.user.role === 'admin' || state.user.email === 'admin') ? navItem('verifikasi_akun', '✅', 'Verifikasi Akun') : ''}
+                ${navItem('pengaturan_sekolah', '⚙️', 'Pengaturan Sekolah')}
+                ${navItem('verifikasi_akun', '✅', 'Verifikasi Akun')}
                 ${navItem('siswa', '🎓', 'Data Siswa')}
               `)}
               ${catBtn('pembayaran', 'Pembayaran & Tabungan', `
@@ -1248,7 +1386,15 @@
                 ` : ''}
               </div>
             </header>
-            <main class="p-3 sm:p-5 flex-1">${content}</main>
+            <main class="p-3 sm:p-5 flex-1">
+              ${isEndOfMonth() ? `
+                <div class="no-print mb-4 px-4 py-3 rounded-2xl bg-amber-500/15 border border-amber-500/50 text-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span><b>⏰ Peringatan Akhir Bulan (${BULAN_LIST[new Date().getMonth()]}):</b> Jangan lupa segera kirim rekap laporan bulanan ke Admin!</span>
+                  <button onclick="goMenu('arsip')" class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold">Buka Arsip</button>
+                </div>
+              ` : ''}
+              ${content}
+            </main>
           </div>
         </div>
       `;

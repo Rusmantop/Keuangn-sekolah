@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id" class="dark">
 <head>
@@ -135,6 +136,7 @@
       siswaIdx: 0,
       selectedItem: '',
       obJenis: 'olahraga',
+      loginDraft: { id: '', pass: '' },
       regDraft: {
         nama: '', nip: '', email: '', pass: '',
         sekolahId: 'sch_1', jabatan: 'Guru Kelas',
@@ -225,6 +227,8 @@
     };
 
     window.toggleTheme = () => {
+      saveLoginDraftFromDOM();
+      saveRegDraftFromDOM();
       document.documentElement.classList.toggle('dark');
       render();
     };
@@ -240,8 +244,27 @@
     };
 
     // =========================================================================
-    // LOGIN & DAFTAR AKUN
+    // LOGIN & DAFTAR AKUN (SIMPAN DRAFT & MATA SANDI SELALU AKTIF)
     // =========================================================================
+    const saveLoginDraftFromDOM = () => {
+      const lid = document.getElementById('loginId');
+      const lpass = document.getElementById('loginPass');
+      if (lid) state.loginDraft.id = lid.value;
+      if (lpass) state.loginDraft.pass = lpass.value;
+    };
+
+    window.toggleLoginPass = () => {
+      saveLoginDraftFromDOM();
+      state.showPass = !state.showPass;
+      render();
+    };
+
+    window.toggleRegPass = () => {
+      saveRegDraftFromDOM();
+      state.showPass = !state.showPass;
+      render();
+    };
+
     const saveRegDraftFromDOM = () => {
       const g = (id) => document.getElementById(id)?.value;
       if (g('regNama') !== undefined) state.regDraft.nama = g('regNama');
@@ -288,14 +311,20 @@
 
     window.doLogin = (e) => {
       e.preventDefault();
-      const id = document.getElementById('loginId').value.trim();
-      const pass = document.getElementById('loginPass').value;
-      const u = db.users.find(x => (x.email === id || x.nip === id) && x.pass === pass);
+      saveLoginDraftFromDOM();
+      const id = (state.loginDraft.id || '').trim().toLowerCase();
+      const pass = (state.loginDraft.pass || '').trim();
+      const u = db.users.find(x =>
+        (String(x.email || '').trim().toLowerCase() === id || String(x.nip || '').trim().toLowerCase() === id) &&
+        String(x.pass || '').trim() === pass
+      );
       if (!u) return toast('Email/NIP atau kata sandi salah!', 'err');
       if (u.status === 'pending') return toast('Akun menunggu verifikasi Admin!', 'err');
       state.user = u;
       db.activeSchoolId = u.sekolahId || db.activeSchoolId;
       state.menu = 'dashboard';
+      state.loginDraft = { id: '', pass: '' };
+      state.showPass = false;
       pushNotif(`🔑 ${u.nama} (${u.jabatan}) berhasil login.`, 'dashboard');
       toast(`Selamat datang, ${u.nama}!`);
       render();
@@ -307,15 +336,15 @@
       const d = state.regDraft;
       if (!d.nama || !d.email || !d.pass) return toast('Lengkapi Nama, Email, dan Sandi!', 'err');
       if (d.pass.length < 6) return toast('Kata sandi minimal 6 karakter!', 'err');
-      if (db.users.some(x => x.email.toLowerCase() === d.email.toLowerCase())) {
+      if (db.users.some(x => String(x.email || '').toLowerCase() === d.email.trim().toLowerCase())) {
         return toast('Email sudah terdaftar! Silakan langsung Masuk (Login) atau gunakan email lain.', 'err');
       }
       const newUser = {
         id: 'u_' + Date.now(),
-        nama: d.nama,
-        nip: d.nip || '-',
-        email: d.email,
-        pass: d.pass,
+        nama: d.nama.trim(),
+        nip: (d.nip || '-').trim(),
+        email: d.email.trim(),
+        pass: d.pass.trim(),
         role: 'guru',
         jabatan: d.jabatan,
         sekolahId: d.sekolahId || db.activeSchoolId,
@@ -330,6 +359,7 @@
       pushNotif(`🆕 Pendaftaran akun baru: ${newUser.nama} (${newUser.jabatan})`, 'verifikasi_akun');
       saveDB();
       state.authTab = 'login';
+      state.loginDraft = { id: newUser.email, pass: newUser.pass };
       state.regDraft = { nama:'', nip:'', email:'', pass:'', sekolahId: db.activeSchoolId, jabatan:'Guru Kelas', kelas:'1', rombel:'A', mapel:'Bahasa Inggris', tugas:'none', tugasManual:'', selfie:'' };
       toast('Pendaftaran berhasil! Menunggu verifikasi Admin.');
       render();
@@ -339,6 +369,7 @@
       state.user = null;
       state.notifOpen = false;
       state.sidebarOpen = false;
+      state.showPass = false;
       render();
     };
 
@@ -369,16 +400,16 @@
             </div>
 
             <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900/50 mb-5">
-              <button onclick="state.authTab='login';render()" class="py-2 rounded-lg text-sm font-bold ${state.authTab==='login'?'bg-cyan-500 text-slate-950':'muted'}">Masuk</button>
-              <button onclick="state.authTab='register';render()" class="py-2 rounded-lg text-sm font-bold ${state.authTab==='register'?'bg-cyan-500 text-slate-950':'muted'}">Daftar Akun</button>
+              <button onclick="saveRegDraftFromDOM();state.authTab='login';render()" class="py-2 rounded-lg text-sm font-bold ${state.authTab==='login'?'bg-cyan-500 text-slate-950':'muted'}">Masuk</button>
+              <button onclick="saveLoginDraftFromDOM();state.authTab='register';render()" class="py-2 rounded-lg text-sm font-bold ${state.authTab==='register'?'bg-cyan-500 text-slate-950':'muted'}">Daftar Akun</button>
             </div>
 
             ${state.authTab === 'login' ? `
               <form onsubmit="doLogin(event)" class="space-y-3">
-                <input id="loginId" type="text" required placeholder="Email / NIP / admin" class="inp w-full px-3.5 py-2.5 rounded-xl text-sm" />
+                <input id="loginId" type="text" required value="${esc(state.loginDraft.id)}" oninput="state.loginDraft.id=this.value" placeholder="Email / NIP / admin" class="inp w-full px-3.5 py-2.5 rounded-xl text-sm" />
                 <div class="relative">
-                  <input id="loginPass" type="${state.showPass?'text':'password'}" required placeholder="Kata Sandi" class="inp w-full px-3.5 py-2.5 rounded-xl text-sm pr-10" />
-                  <button type="button" onclick="state.showPass=!state.showPass;render()" class="absolute right-3 top-2.5 text-base">${state.showPass?'👁️':'🙈'}</button>
+                  <input id="loginPass" type="${state.showPass?'text':'password'}" required value="${esc(state.loginDraft.pass)}" oninput="state.loginDraft.pass=this.value" placeholder="Kata Sandi" class="inp w-full px-3.5 py-2.5 rounded-xl text-sm pr-10" />
+                  <button type="button" onclick="toggleLoginPass()" title="Tampilkan/Sembunyikan Sandi" class="absolute right-3 top-2.5 text-base cursor-pointer select-none">${state.showPass?'👁️':'🙈'}</button>
                 </div>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm">Masuk ke Aplikasi</button>
                 ${IS_PREVIEW ? `<p class="text-[11px] muted text-center pt-1">Demo: <b>admin / admin123</b> atau <b>siti@sekolah.id / 123456</b></p>` : ''}
@@ -390,7 +421,7 @@
                 <input id="regEmail" type="email" required value="${esc(d.email)}" placeholder="Email Aktif" class="inp w-full px-3 py-2 rounded-xl text-sm" />
                 <div class="relative">
                   <input id="regPass" type="${state.showPass?'text':'password'}" required value="${esc(d.pass)}" placeholder="Kata Sandi (min 6 karakter)" class="inp w-full px-3 py-2 rounded-xl text-sm pr-10" />
-                  <button type="button" onclick="saveRegDraftFromDOM();state.showPass=!state.showPass;render()" class="absolute right-3 top-2 text-base">${state.showPass?'👁️':'🙈'}</button>
+                  <button type="button" onclick="toggleRegPass()" title="Tampilkan/Sembunyikan Sandi" class="absolute right-3 top-2 text-base cursor-pointer select-none">${state.showPass?'👁️':'🙈'}</button>
                 </div>
                 <select id="regSekolah" class="inp w-full px-3 py-2 rounded-xl text-sm">
                   ${db.schools.map(s => `<option value="${s.id}" ${d.sekolahId===s.id?'selected':''}>${esc(s.nama)}</option>`).join('')}

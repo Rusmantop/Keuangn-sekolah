@@ -85,6 +85,38 @@
       'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
     ];
 
+    // Palet warna unik untuk setiap akun (akun lama & akun baru otomatis berbeda warna)
+    const USER_THEME_PALETTE = [
+      { id: 'emerald', bg: 'bg-emerald-600', text: 'text-emerald-700', light: 'bg-emerald-50', border: 'border-emerald-200', hex: '#059669' },
+      { id: 'blue', bg: 'bg-blue-600', text: 'text-blue-700', light: 'bg-blue-50', border: 'border-blue-200', hex: '#2563EB' },
+      { id: 'orange', bg: 'bg-orange-600', text: 'text-orange-700', light: 'bg-orange-50', border: 'border-orange-200', hex: '#EA580C' },
+      { id: 'rose', bg: 'bg-rose-600', text: 'text-rose-700', light: 'bg-rose-50', border: 'border-rose-200', hex: '#E11D48' },
+      { id: 'teal', bg: 'bg-teal-600', text: 'text-teal-700', light: 'bg-teal-50', border: 'border-teal-200', hex: '#0D9488' },
+      { id: 'indigo', bg: 'bg-indigo-600', text: 'text-indigo-700', light: 'bg-indigo-50', border: 'border-indigo-200', hex: '#4F46E5' },
+      { id: 'violet', bg: 'bg-violet-600', text: 'text-violet-700', light: 'bg-violet-50', border: 'border-violet-200', hex: '#7C3AED' },
+      { id: 'amber', bg: 'bg-amber-600', text: 'text-amber-700', light: 'bg-amber-50', border: 'border-amber-200', hex: '#D97706' },
+      { id: 'sky', bg: 'bg-sky-600', text: 'text-sky-700', light: 'bg-sky-50', border: 'border-sky-200', hex: '#0284C7' },
+      { id: 'fuchsia', bg: 'bg-fuchsia-600', text: 'text-fuchsia-700', light: 'bg-fuchsia-50', border: 'border-fuchsia-200', hex: '#C026D3' },
+      { id: 'pink', bg: 'bg-pink-600', text: 'text-pink-700', light: 'bg-pink-50', border: 'border-pink-200', hex: '#DB2777' },
+      { id: 'cyan', bg: 'bg-cyan-600', text: 'text-cyan-700', light: 'bg-cyan-50', border: 'border-cyan-200', hex: '#0891B2' }
+    ];
+
+    // Helper Toggle Password (Logo Mata)
+    const togglePassword = (inputId, btnId) => {
+      const inp = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      if (!inp || !btn) return;
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = '🙈';
+        btn.title = 'Sembunyikan Sandi';
+      } else {
+        inp.type = 'password';
+        btn.textContent = '👁️';
+        btn.title = 'Lihat Sandi';
+      }
+    };
+
     // State Global Aplikasi
     window.state = {
       user: null, // { role: 'admin' | 'pengelola', nama, email, nip, kelas, rombel, pos_akses }
@@ -121,6 +153,7 @@
           kelas: 'Kelas 1',
           rombel: 'A',
           pos_akses: 'buku',
+          theme_color: USER_THEME_PALETTE[0],
           status_verifikasi: 'approved',
           foto_selfie: '',
           liveness_verified: true,
@@ -135,6 +168,7 @@
           kelas: 'Kelas 4',
           rombel: 'A',
           pos_akses: 'guru_kelas',
+          theme_color: USER_THEME_PALETTE[1],
           status_verifikasi: 'pending',
           foto_selfie: '',
           liveness_verified: true,
@@ -366,6 +400,7 @@
       state.pengelola.push({
         id: 'p' + Date.now(),
         nama, nip, email, password, kelas, rombel, pos_akses,
+        theme_color: USER_THEME_PALETTE[state.pengelola.length % USER_THEME_PALETTE.length],
         status_verifikasi: 'pending',
         foto_selfie: state.selfieDataUrl,
         liveness_verified: true,
@@ -719,6 +754,7 @@
     const renderPosInsidentalPPG = () => {
       const meta = getPosMeta('insidental_ppg');
       let saldoKas = 0;
+      const totalKas = state.insidental_kas.reduce((a, b) => a + (b.masuk || 0) - (b.keluar || 0), 0);
       return `
         <div class="space-y-5 print-area">
           ${renderPrintHeader('Pos Insidental & Sertifikasi PPG')}
@@ -731,6 +767,29 @@
             </div>
           </div>
           ${renderPosSubTabs(meta)}
+          ${state.activeSubTab === 'input' ? `
+            <div class="bg-white p-5 rounded-2xl border ${meta.border} shadow-sm space-y-4">
+              <h3 class="font-bold text-rose-700">Input Kas Insidental</h3>
+              <form onsubmit="event.preventDefault();
+                state.insidental_kas.push({
+                  id:'ik'+Date.now(),
+                  tanggal:document.getElementById('ikTgl').value,
+                  uraian:document.getElementById('ikUraian').value,
+                  masuk:parseRupiah(document.getElementById('ikMasuk').value),
+                  keluar:parseRupiah(document.getElementById('ikKeluar').value),
+                  ket:document.getElementById('ikKet').value
+                });
+                showToast('Kas insidental disimpan'); window.render();" class="grid grid-cols-1 md:grid-cols-6 gap-2 no-print">
+                <input id="ikTgl" type="date" value="${new Date().toISOString().slice(0, 10)}" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="ikUraian" required placeholder="Uraian" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="ikMasuk" oninput="formatInputRupiah(this)" placeholder="Masuk (Rp)" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="ikKeluar" oninput="formatInputRupiah(this)" placeholder="Keluar (Rp)" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="ikKet" placeholder="Keterangan" class="px-3 py-2 rounded-xl border text-sm" />
+                <button class="px-4 py-2 rounded-xl ${meta.bg} text-white text-sm font-bold">+ Simpan</button>
+              </form>
+            </div>
+          ` : ''}
+          ${state.activeSubTab === 'pembayaran' || state.activeSubTab === 'input' ? `
           <div class="grid grid-cols-1 gap-6">
             <div class="bg-white p-5 rounded-2xl border ${meta.border} shadow-sm space-y-3 overflow-x-auto">
               <h3 class="font-bold text-rose-700">A. Buku Kas Insidental</h3>
@@ -741,8 +800,8 @@
                 <tbody>
                   ${state.insidental_kas.map((r, i) => {
                     saldoKas += (r.masuk || 0) - (r.keluar || 0);
-                    return `<tr><td class="p-2 border">${i + 1}</td><td class="p-2 border">${r.tanggal}</td><td class="p-2 border">${r.uraian}</td><td class="p-2 border text-right">${formatRupiah(r.masuk)}</td><td class="p-2 border text-right">${formatRupiah(r.keluar)}</td><td class="p-2 border text-right font-bold">${formatRupiah(saldoKas)}</td><td class="p-2 border">${r.ket}</td></tr>`;
-                  }).join('')}
+                    return `<tr><td class="p-2 border">${i + 1}</td><td class="p-2 border">${r.tanggal}</td><td class="p-2 border">${r.uraian}</td><td class="p-2 border text-right">${formatRupiah(r.masuk)}</td><td class="p-2 border text-right">${formatRupiah(r.keluar)}</td><td class="p-2 border text-right font-bold">${formatRupiah(saldoKas)}</td><td class="p-2 border">${r.ket || '-'}</td></tr>`;
+                  }).join('') || '<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada data kas insidental</td></tr>'}
                 </tbody>
               </table>
             </div>
@@ -763,16 +822,26 @@
                       <td class="p-2 border font-semibold whitespace-nowrap">${g.nama}</td>
                       ${Array.from({ length: 12 }, (_, i) => {
                         const v = g.ppg_bulan?.[i + 1] || 0;
-                        return `<td class="p-1 border text-center ${v ? 'bg-emerald-50 text-emerald-700 font-bold' : ''}">${v ? '✓' : '-'}</td>`;
+                        return `<td class="p-1 border text-center cursor-pointer hover:bg-rose-100 ${v ? 'bg-emerald-50 text-emerald-700 font-bold' : ''}" onclick="if(!g.ppg_bulan)g.ppg_bulan={}; const cur=state.guru[${idx}].ppg_bulan[${i+1}]; state.guru[${idx}].ppg_bulan[${i+1}]=cur?0:350000; window.render();">${v ? '✓' : '-'}</td>`;
                       }).join('')}
                       <td class="p-2 border text-center text-emerald-700 font-bold">Valid</td>
                     </tr>
-                  `).join('')}
+                  `).join('') || '<tr><td colspan="15" class="p-4 text-center text-slate-400">Belum ada data guru</td></tr>'}
                 </tbody>
               </table>
               ${renderSignaturePrint()}
             </div>
           </div>
+          ` : `
+            <div class="bg-white p-5 rounded-2xl border ${meta.border} shadow-sm space-y-4">
+              <div class="flex justify-between items-center no-print">
+                <h3 class="font-bold">Rekap Insidental & PPG</h3>
+                <button onclick="kirimRekapKe('insidental_ppg', ${totalKas}, 'Admin Utama')" class="px-3 py-1.5 rounded-xl ${meta.bg} text-white text-xs font-bold">📤 Kirim ke Admin</button>
+              </div>
+              <p class="text-lg font-extrabold text-rose-700">Saldo Kas Insidental: ${formatRupiah(totalKas)}</p>
+              ${renderSignaturePrint()}
+            </div>
+          `}
         </div>
       `;
     };
@@ -781,6 +850,7 @@
     const renderKasSimple = (posId) => {
       const meta = getPosMeta(posId);
       const rows = posId === 'bos' ? state.bos : state.dansos;
+      const totalSaldo = rows.reduce((a, b) => a + (b.masuk || 0) - (b.keluar || 0), 0);
       let saldo = 0;
       return `
         <div class="space-y-5 print-area">
@@ -790,7 +860,26 @@
             <button onclick="window.print()" class="px-3 py-2 text-xs font-bold rounded-xl ${meta.bg} text-white">🖨 Cetak A4</button>
           </div>
           ${renderPosSubTabs(meta)}
-          <div class="bg-white p-5 rounded-2xl border ${meta.border} shadow-sm overflow-x-auto">
+          ${state.activeSubTab === 'input' || state.activeSubTab === 'pembayaran' ? `
+          <div class="bg-white p-5 rounded-2xl border ${meta.border} shadow-sm space-y-4 overflow-x-auto">
+            <form onsubmit="event.preventDefault();
+              const obj={
+                id:'k'+Date.now(),
+                tanggal:document.getElementById('kasTgl').value,
+                ${posId === 'bos' ? "uraian:document.getElementById('kasUraian').value" : "kelas:document.getElementById('kasUraian').value, bulan:state.filterBulan"},
+                masuk:parseRupiah(document.getElementById('kasMasuk').value),
+                keluar:parseRupiah(document.getElementById('kasKeluar').value),
+                ket:document.getElementById('kasKet').value
+              };
+              if('${posId}'==='bos'){state.bos.push(obj);}else{state.dansos.push(obj);}
+              showToast('Transaksi ${meta.label} disimpan'); window.render();" class="grid grid-cols-1 md:grid-cols-6 gap-2 no-print">
+              <input id="kasTgl" type="date" value="${new Date().toISOString().slice(0, 10)}" class="px-3 py-2 rounded-xl border text-sm" />
+              <input id="kasUraian" required placeholder="${posId === 'bos' ? 'Uraian BOS' : 'Kelas (mis: Kelas 1)'}" class="px-3 py-2 rounded-xl border text-sm" />
+              <input id="kasMasuk" oninput="formatInputRupiah(this)" placeholder="Masuk (Rp)" class="px-3 py-2 rounded-xl border text-sm" />
+              <input id="kasKeluar" oninput="formatInputRupiah(this)" placeholder="Keluar (Rp)" class="px-3 py-2 rounded-xl border text-sm" />
+              <input id="kasKet" placeholder="Keterangan" class="px-3 py-2 rounded-xl border text-sm" />
+              <button class="px-4 py-2 rounded-xl ${meta.bg} text-white text-sm font-bold">+ Simpan</button>
+            </form>
             <table class="w-full text-sm border-collapse">
               <thead class="${meta.light}">
                 <tr><th class="p-2 border">No</th><th class="p-2 border">Tgl</th><th class="p-2 border">Uraian / Kelas</th><th class="p-2 border">Masuk</th><th class="p-2 border">Keluar</th><th class="p-2 border">Saldo</th><th class="p-2 border">Ket</th></tr>
@@ -798,12 +887,22 @@
               <tbody>
                 ${rows.map((r, i) => {
                   saldo += (r.masuk || 0) - (r.keluar || 0);
-                  return `<tr><td class="p-2 border">${i + 1}</td><td class="p-2 border">${r.tanggal}</td><td class="p-2 border">${r.uraian || r.kelas}</td><td class="p-2 border text-right">${formatRupiah(r.masuk)}</td><td class="p-2 border text-right">${formatRupiah(r.keluar)}</td><td class="p-2 border text-right font-bold">${formatRupiah(saldo)}</td><td class="p-2 border">${r.ket}</td></tr>`;
-                }).join('')}
+                  return `<tr><td class="p-2 border">${i + 1}</td><td class="p-2 border">${r.tanggal}</td><td class="p-2 border">${r.uraian || r.kelas}</td><td class="p-2 border text-right">${formatRupiah(r.masuk)}</td><td class="p-2 border text-right">${formatRupiah(r.keluar)}</td><td class="p-2 border text-right font-bold">${formatRupiah(saldo)}</td><td class="p-2 border">${r.ket || '-'}</td></tr>`;
+                }).join('') || '<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada data kas</td></tr>'}
               </tbody>
             </table>
             ${renderSignaturePrint()}
           </div>
+          ` : `
+          <div class="bg-white p-5 rounded-2xl border ${meta.border} shadow-sm space-y-4">
+            <div class="flex justify-between items-center no-print">
+              <h3 class="font-bold">Rekap ${meta.label}</h3>
+              <button onclick="kirimRekapKe('${posId}', ${totalSaldo}, 'Admin Utama')" class="px-3 py-1.5 rounded-xl ${meta.bg} text-white text-xs font-bold">📤 Kirim ke Admin</button>
+            </div>
+            <p class="text-lg font-extrabold ${meta.text}">Total Saldo: ${formatRupiah(totalSaldo)}</p>
+            ${renderSignaturePrint()}
+          </div>
+          `}
         </div>
       `;
     };
@@ -824,7 +923,10 @@
           ${state.authMode === 'login' ? `
             <form onsubmit="handleLogin(event)" class="space-y-3">
               <input id="loginId" required placeholder="Email / NIP / Username" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm outline-none focus:border-cyan-400" />
-              <input id="loginPass" type="password" required placeholder="Kata Sandi" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm outline-none focus:border-cyan-400" />
+              <div class="relative">
+                <input id="loginPass" type="password" required placeholder="Kata Sandi" class="w-full px-4 py-2.5 pr-11 rounded-xl bg-slate-900 border border-slate-700 text-sm outline-none focus:border-cyan-400" />
+                <button type="button" id="toggleLoginPass" onclick="togglePassword('loginPass', 'toggleLoginPass')" class="absolute right-3 top-1/2 -translate-y-1/2 text-base opacity-80 hover:opacity-100" title="Lihat Sandi">👁️</button>
+              </div>
               <button class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm">Masuk ke Aplikasi</button>
             </form>
           ` : `
@@ -832,7 +934,10 @@
               <input id="regNama" required placeholder="Nama dan Gelar" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
               <input id="regNip" required placeholder="NIP" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
               <input id="regEmail" type="email" required placeholder="Email" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
-              <input id="regPass" type="password" required placeholder="Sandi" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+              <div class="relative">
+                <input id="regPass" type="password" required placeholder="Sandi" class="w-full px-3 py-2 pr-10 rounded-xl bg-slate-900 border border-slate-700" />
+                <button type="button" id="toggleRegPass" onclick="togglePassword('regPass', 'toggleRegPass')" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm opacity-80 hover:opacity-100" title="Lihat Sandi">👁️</button>
+              </div>
               <div class="grid grid-cols-2 gap-2">
                 <select id="regKelas" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700">${KELAS_LIST.map(k => `<option>${k}</option>`).join('')}</select>
                 <select id="regRombel" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700">${ROMBEL_LIST.map(r => `<option>${r}</option>`).join('')}</select>
@@ -955,13 +1060,17 @@
             <div class="grid gap-3">
               ${state.pengelola.map(p => `
                 <div class="p-4 rounded-2xl neon-card text-white flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p class="font-bold">${p.nama} <span class="text-xs text-cyan-400">(${p.pos_akses})</span></p>
-                    <p class="text-xs text-slate-400">NIP: ${p.nip} • ${p.email} • ${p.kelas} ${p.rombel}</p>
-                    <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status_verifikasi === 'approved' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${p.status_verifikasi.toUpperCase()}</span>
+                  <div class="flex items-center gap-3">
+                    ${p.foto_selfie ? `<img src="${p.foto_selfie}" class="w-14 h-14 rounded-xl object-cover border border-cyan-400/50" alt="Selfie" />` : `<div class="w-14 h-14 rounded-xl bg-slate-800 flex items-center justify-center text-xl">👤</div>`}
+                    <div>
+                      <p class="font-bold">${p.nama} <span class="text-xs text-cyan-400">(${p.pos_akses})</span></p>
+                      <p class="text-xs text-slate-400">NIP: ${p.nip} • ${p.email} • ${p.kelas} ${p.rombel}</p>
+                      <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status_verifikasi === 'approved' ? 'bg-emerald-500/20 text-emerald-300' : p.status_verifikasi === 'rejected' ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}">${p.status_verifikasi.toUpperCase()}</span>
+                    </div>
                   </div>
                   <div class="flex gap-2">
                     ${p.status_verifikasi !== 'approved' ? `<button onclick="state.pengelola.find(x=>x.id==='${p.id}').status_verifikasi='approved'; showToast('Akun diverifikasi'); window.render();" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Setujui</button>` : ''}
+                    ${p.status_verifikasi === 'pending' ? `<button onclick="state.pengelola.find(x=>x.id==='${p.id}').status_verifikasi='rejected'; showToast('Akun ditolak', 'error'); window.render();" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Tolak</button>` : ''}
                   </div>
                 </div>
               `).join('')}
@@ -1024,7 +1133,8 @@
       }
 
       const bgShell = isAdmin ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900';
-      const sidebarBg = isAdmin ? 'bg-slate-900 border-r border-cyan-500/20 text-white' : `${activeMeta.bg} text-white`;
+      const userThemeBg = state.user?.theme_color?.bg || activeMeta.bg;
+      const sidebarBg = isAdmin ? 'bg-slate-900 border-r border-cyan-500/20 text-white' : `${userThemeBg} text-white`;
 
       app.innerHTML = `
         <div class="min-h-screen flex ${bgShell}">
@@ -1081,6 +1191,7 @@
       startSelfieCamera,
       captureSelfie,
       logout,
+      togglePassword,
       formatInputRupiah,
       parseRupiah,
       showToast,

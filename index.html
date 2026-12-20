@@ -93,8 +93,7 @@
     const POS_LIST = [
       { id: 'buku', label: 'Buku Sekolah', icon: '📘', color: '#06b6d4' },
       { id: 'atribut', label: 'Atribut Sekolah', icon: '🎒', color: '#8b5cf6' },
-      { id: 'olahraga', label: 'Baju Olahraga', icon: '🏃', color: '#10b981' },
-      { id: 'batik', label: 'Baju Batik', icon: '👕', color: '#059669' },
+      { id: 'olahraga_batik', label: 'Olahraga & Batik', icon: '👕', color: '#10b981' },
       { id: 'insidental_ppg', label: 'Insidental & PPG', icon: '📝', color: '#f59e0b' },
       { id: 'dansos', label: 'Dana Sosial', icon: '🤝', color: '#ec4899' },
       { id: 'bos', label: 'Dana BOS', icon: '🏛️', color: '#3b82f6' },
@@ -140,6 +139,7 @@
       insidental: [
         { id: 'i1', tgl: '2026-12-05', uraian: 'Iuran Kegiatan Sekolah', masuk: 500000, keluar: 0, ket: 'Kas Awal' }
       ],
+      ppgNominalGlobal: 25000,
       ppg: {},
       dansos: [
         { id: 'd1', kelas: 'Kelas 1', tgl: '2026-12-04', masuk: 50000, keluar: 0, ket: 'Iuran Jumat' }
@@ -523,8 +523,18 @@
     };
 
     window.togglePPG = (key, bulanIdx) => {
-      if (!db.ppg[key]) db.ppg[key] = { nominal: 25000, b: Array(12).fill(false) };
+      if (!db.ppg[key]) db.ppg[key] = { nominal: db.ppgNominalGlobal || 25000, b: Array(12).fill(false) };
       db.ppg[key].b[bulanIdx] = !db.ppg[key].b[bulanIdx];
+      saveDB(); render();
+    };
+    window.setPPGNominal = (key, val) => {
+      if (!db.ppg[key]) db.ppg[key] = { nominal: db.ppgNominalGlobal || 25000, b: Array(12).fill(false) };
+      db.ppg[key].nominal = Number(val || 0);
+      saveDB(); render();
+    };
+    window.setPPGGlobal = (val) => {
+      db.ppgNominalGlobal = Number(val || 0);
+      Object.keys(db.ppg).forEach(k => { db.ppg[k].nominal = db.ppgNominalGlobal; });
       saveDB(); render();
     };
 
@@ -661,9 +671,11 @@
     // RENDER HALAMAN KONTEN
     // =========================================================================
     const renderDashboard = () => {
-      const posStats = ['buku', 'atribut', 'olahraga', 'batik'].map(pid => {
+      const posStats = ['buku', 'atribut', 'olahraga_batik'].map(pid => {
         const pInfo = POS_LIST.find(p => p.id === pid);
-        const trx = db.transaksi.filter(t => t.pos === pid);
+        const trx = pid === 'olahraga_batik'
+          ? db.transaksi.filter(t => t.pos === 'olahraga' || t.pos === 'batik')
+          : db.transaksi.filter(t => t.pos === pid);
         const kurang = trx.reduce((a, t) => a + Math.max(0, t.harga - t.bayar), 0);
         const laba = trx.reduce((a, t) => {
           const brg = db.barang.find(b => b.nama === t.item);
@@ -854,7 +866,7 @@
             </form>
             <div class="surface border rounded-2xl p-4 overflow-x-auto">
               <table class="w-full text-xs text-left">
-                <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Nama Item</th><th class="p-2">Harga Beli</th><th class="p-2">Harga Jual</th><th class="p-2">Laba/Item</th></tr></thead>
+                <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Nama Item</th><th class="p-2">Harga Beli</th><th class="p-2">Harga Jual</th><th class="p-2">Laba</th></tr></thead>
                 <tbody>
                   ${items.map((b, i) => `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2 font-semibold">${esc(b.nama)}</td><td class="p-2">${rp(b.hargaBeli)}</td><td class="p-2">${rp(b.hargaJual)}</td><td class="p-2 text-emerald-400 font-bold">${rp(b.hargaJual - b.hargaBeli)}</td></tr>`).join('')}
                 </tbody>
@@ -862,7 +874,6 @@
             </div>
           ` : state.subTab === 'pembayaran' ? `
             <form onsubmit="simpanPembayaran(event,'${posId}')" class="surface border rounded-2xl p-4 space-y-2.5 no-print">
-              <h3 class="font-bold text-sm">Input Pembayaran Siswa</h3>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select name="kelas" onchange="state.filterKelas=this.value;state.selectedSiswaIdx=0;render();" class="input-el px-3 py-2.5 rounded-xl border text-xs">
                   ${KELAS_LIST.map(k => `<option ${state.filterKelas===k?'selected':''}>${k}</option>`).join('')}
@@ -873,14 +884,14 @@
                   <button type="button" onclick="spinSiswa(1,${siswaKelas.length})" class="px-3 rounded-xl bg-slate-700 text-white text-xs">▼</button>
                 </div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 <input name="tgl" type="date" value="${new Date().toISOString().slice(0,10)}" class="input-el px-3 py-2.5 rounded-xl border text-xs" />
                 <select name="item" onchange="state.selectedItem=this.value;render();" class="input-el px-3 py-2.5 rounded-xl border text-xs">
                   ${items.map(b => `<option ${selItem.nama===b.nama?'selected':''}>${esc(b.nama)}</option>`).join('')}
                 </select>
                 <input name="harga" type="number" value="${selItem.hargaJual}" placeholder="Harga Tagihan" class="input-el px-3 py-2.5 rounded-xl border text-xs" />
+                <input name="bayar" type="number" placeholder="Nominal Bayar" class="input-el px-3 py-2.5 rounded-xl border text-xs" required />
               </div>
-              <input name="bayar" type="number" placeholder="Nominal Bayar" class="input-el w-full px-3 py-2.5 rounded-xl border text-xs" required />
               <button class="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Simpan Pembayaran</button>
             </form>
             <div class="surface border rounded-2xl p-4 overflow-x-auto">
@@ -888,8 +899,8 @@
                 <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Tgl</th><th class="p-2">Item</th><th class="p-2">Harga</th><th class="p-2">Bayar</th><th class="p-2">Status</th></tr></thead>
                 <tbody>
                   ${trx.map((t, i) => {
-                    const kurang = t.harga - t.bayar;
-                    return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.kelas)}</td><td class="p-2 font-semibold">${esc(t.siswaNama)}</td><td class="p-2">${t.tgl}</td><td class="p-2">${esc(t.item)}</td><td class="p-2">${rp(t.harga)}</td><td class="p-2">${rp(t.bayar)}</td><td class="p-2 font-bold ${kurang<=0?'text-emerald-400':'text-rose-400'}">${kurang<=0?'Lunas':'Kurang '+rp(kurang)}</td></tr>`;
+                    const k = t.harga - t.bayar;
+                    return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.kelas)}</td><td class="p-2 font-semibold">${esc(t.siswaNama)}</td><td class="p-2">${t.tgl}</td><td class="p-2">${esc(t.item)}</td><td class="p-2">${rp(t.harga)}</td><td class="p-2">${rp(t.bayar)}</td><td class="p-2 font-bold ${k<=0?'text-emerald-400':'text-rose-400'}">${k<=0?'Lunas':'Kurang '+rp(k)}</td></tr>`;
                   }).join('')}
                 </tbody>
               </table>
@@ -898,23 +909,91 @@
           ` : `
             <div class="surface border rounded-2xl p-4 overflow-x-auto">
               <div class="flex flex-wrap justify-between items-center gap-2 mb-3 no-print">
-                <h3 class="font-bold text-sm">Rekap Setoran per Kelas</h3>
-                <button onclick="kirimLaporan('${posId}','${posLabel}','${posId==='buku'?'buku':'admin'}',${totMasuk},0)" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">
-                  ✉️ Kirim Rekap ${posId==='buku'?'ke Pemegang Buku':'ke Admin'}
-                </button>
+                <h3 class="font-bold text-sm text-cyan-400">Rekap ${esc(posLabel)}</h3>
+                <button onclick="kirimLaporan('${posId}','${posLabel}','${posId==='buku'?'buku':'admin'}',${totMasuk},0)" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">✉️ Kirim Rekap</button>
               </div>
               <table class="w-full text-xs text-left">
-                <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th></tr></thead>
+                <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Jumlah Masuk</th></tr></thead>
                 <tbody>
                   ${KELAS_LIST.map((k, i) => {
-                    const m = trx.filter(t => t.kelas === k).reduce((a, b) => a + b.bayar, 0);
-                    return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2 font-semibold">${k}</td><td class="p-2">${rp(m)}</td><td class="p-2">Rp 0</td><td class="p-2 font-bold text-emerald-400">${rp(m)}</td></tr>`;
+                    const jml = trx.filter(t => t.kelas === k).reduce((a, t) => a + Number(t.bayar || 0), 0);
+                    return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2 font-semibold">${k}</td><td class="p-2 text-emerald-400 font-bold">${rp(jml)}</td></tr>`;
                   }).join('')}
                 </tbody>
               </table>
               ${renderTTD()}
             </div>
           `}
+        </div>
+      `;
+    };
+
+    const renderOlahragaBatik = () => {
+      const itemsOl = db.barang.filter(b => b.pos === 'olahraga');
+      const itemsBt = db.barang.filter(b => b.pos === 'batik');
+      const allItems = [...itemsOl, ...itemsBt];
+      const siswaKelas = db.siswa.filter(s => s.kelas === state.filterKelas);
+      const selSiswa = siswaKelas[state.selectedSiswaIdx] || siswaKelas[0] || { nama: '' };
+      const selItem = allItems.find(i => i.nama === state.selectedItem) || allItems[0] || { nama: '', hargaJual: 0, pos: 'olahraga' };
+      const trxOl = db.transaksi.filter(t => t.pos === 'olahraga');
+      const trxBt = db.transaksi.filter(t => t.pos === 'batik');
+      const totOl = trxOl.reduce((a, t) => a + Number(t.bayar || 0), 0);
+      const totBt = trxBt.reduce((a, t) => a + Number(t.bayar || 0), 0);
+
+      const tblTrx = (title, list, color) => `
+        <div class="surface border rounded-2xl p-3 overflow-x-auto">
+          <h4 class="font-bold text-sm mb-2 ${color}">${title}</h4>
+          <table class="w-full text-[11px] text-left">
+            <thead class="tbl-head"><tr><th class="p-1.5">No</th><th class="p-1.5">Kelas</th><th class="p-1.5">Nama</th><th class="p-1.5">Item</th><th class="p-1.5">Bayar</th><th class="p-1.5">Status</th></tr></thead>
+            <tbody>
+              ${list.length === 0 ? `<tr><td colspan="6" class="p-3 text-center muted">Belum ada transaksi.</td></tr>` : list.map((t, i) => {
+                const k = t.harga - t.bayar;
+                return `<tr class="tbl-row border-b"><td class="p-1.5">${i+1}</td><td class="p-1.5">${esc(t.kelas)}</td><td class="p-1.5 font-semibold">${esc(t.siswaNama)}</td><td class="p-1.5">${esc(t.item)}</td><td class="p-1.5">${rp(t.bayar)}</td><td class="p-1.5 font-bold ${k<=0?'text-emerald-400':'text-rose-400'}">${k<=0?'Lunas':'Kurang '+rp(k)}</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      return `
+        <div class="space-y-4">
+          <div class="surface border rounded-2xl p-4 flex flex-wrap justify-between items-center gap-2 no-print">
+            <h2 class="text-lg font-extrabold text-cyan-400">Olahraga & Batik (2 Kolom Terpisah)</h2>
+            <div class="flex gap-2">
+              <button onclick="kirimLaporan('olahraga_batik','Olahraga & Batik','admin',${totOl + totBt},0)" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">✉️ Kirim ke Admin</button>
+              <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 text-xs font-bold">🖨️ Cetak</button>
+            </div>
+          </div>
+          <form onsubmit="event.preventDefault(); const f=event.target; db.transaksi.push({id:'t-'+Date.now(), pos:f.jenis.value, kelas:f.kelas.value, rombel:'A', siswaNama:f.siswaNama.value, tgl:f.tgl.value, item:f.item.value, harga:Number(f.harga.value||0), bayar:Number(f.bayar.value||0)}); saveDB(); toast('Pembayaran tersimpan!'); render();" class="surface border rounded-2xl p-4 space-y-2.5 no-print">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select name="jenis" class="input-el px-3 py-2.5 rounded-xl border text-xs">
+                <option value="olahraga" ${selItem.pos==='olahraga'?'selected':''}>🏃 Baju Olahraga</option>
+                <option value="batik" ${selItem.pos==='batik'?'selected':''}>👕 Baju Batik</option>
+              </select>
+              <select name="kelas" onchange="state.filterKelas=this.value;state.selectedSiswaIdx=0;render();" class="input-el px-3 py-2.5 rounded-xl border text-xs">
+                ${KELAS_LIST.map(k => `<option ${state.filterKelas===k?'selected':''}>${k}</option>`).join('')}
+              </select>
+              <div class="flex gap-1">
+                <input name="siswaNama" value="${esc(selSiswa.nama)}" placeholder="Nama Siswa" class="input-el flex-1 px-3 py-2.5 rounded-xl border text-xs" required />
+                <button type="button" onclick="spinSiswa(-1,${siswaKelas.length})" class="px-3 rounded-xl bg-slate-700 text-white text-xs">▲</button>
+                <button type="button" onclick="spinSiswa(1,${siswaKelas.length})" class="px-3 rounded-xl bg-slate-700 text-white text-xs">▼</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input name="tgl" type="date" value="${new Date().toISOString().slice(0,10)}" class="input-el px-3 py-2.5 rounded-xl border text-xs" />
+              <select name="item" onchange="state.selectedItem=this.value;render();" class="input-el px-3 py-2.5 rounded-xl border text-xs">
+                ${allItems.map(b => `<option ${selItem.nama===b.nama?'selected':''}>${esc(b.nama)}</option>`).join('')}
+              </select>
+              <input name="harga" type="number" value="${selItem.hargaJual}" placeholder="Harga Tagihan" class="input-el px-3 py-2.5 rounded-xl border text-xs" />
+              <input name="bayar" type="number" placeholder="Nominal Bayar" class="input-el px-3 py-2.5 rounded-xl border text-xs" required />
+            </div>
+            <button class="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Simpan Pembayaran</button>
+          </form>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            ${tblTrx('🏃 Tabel Baju Olahraga', trxOl, 'text-emerald-400')}
+            ${tblTrx('👕 Tabel Baju Batik', trxBt, 'text-cyan-400')}
+          </div>
+          ${renderTTD()}
         </div>
       `;
     };
@@ -961,15 +1040,26 @@
           </div>
 
           <div class="surface border rounded-2xl p-4 overflow-x-auto">
-            <h3 class="font-bold text-amber-400 mb-3">Iuran Sertifikasi PPG (Bulan 1–12 Otomatis Terhubung Akun)</h3>
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h3 class="font-bold text-amber-400">Iuran Sertifikasi PPG (Bulan 1–12 Otomatis Terhubung Akun)</h3>
+              <div class="flex items-center gap-2 no-print">
+                <label class="text-[11px] muted">Nominal/Bulan (Semua):</label>
+                <input type="number" value="${db.ppgNominalGlobal || 25000}" onchange="setPPGGlobal(this.value)" class="input-el w-28 px-2 py-1 rounded-lg border text-xs" />
+              </div>
+            </div>
             <table class="w-full text-[11px] text-left">
-              <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Nama Guru</th>${Array.from({length:12},(_,i)=>`<th class="p-1 text-center">B${i+1}</th>`).join('')}<th class="p-2">Jumlah</th></tr></thead>
+              <thead class="tbl-head"><tr><th class="p-2">No</th><th class="p-2">Nama Guru</th><th class="p-2">Nominal</th>${Array.from({length:12},(_,i)=>`<th class="p-1 text-center">B${i+1}</th>`).join('')}<th class="p-2">Jumlah</th></tr></thead>
               <tbody>
-                ${daftarNama.map((g, i) => {
-                  const rec = db.ppg[g.key] || { nominal: 25000, b: Array(12).fill(false) };
-                  const jml = rec.b.filter(Boolean).length * rec.nominal;
-                  return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2 font-semibold whitespace-nowrap">${esc(g.nama)}<div class="text-[9px] muted">${esc(g.label)}</div></td>${rec.b.map((v, bi) => `<td class="p-1 text-center"><button onclick="togglePPG('${g.key}',${bi})" class="w-6 h-6 rounded ${v?'bg-emerald-500 text-white':'input-el border'}">${v?'✓':''}</button></td>`).join('')}<td class="p-2 font-bold text-emerald-400">${rp(jml)}</td></tr>`;
-                }).join('')}
+                ${(() => {
+                  let grandTotal = 0;
+                  const rows = daftarNama.map((g, i) => {
+                    const rec = db.ppg[g.key] || { nominal: db.ppgNominalGlobal || 25000, b: Array(12).fill(false) };
+                    const jml = rec.b.filter(Boolean).length * rec.nominal;
+                    grandTotal += jml;
+                    return `<tr class="tbl-row border-b"><td class="p-2">${i+1}</td><td class="p-2 font-semibold whitespace-nowrap">${esc(g.nama)}<div class="text-[9px] muted">${esc(g.label)}</div></td><td class="p-1"><input type="number" value="${rec.nominal}" onchange="setPPGNominal('${g.key}',this.value)" class="input-el w-20 px-1.5 py-1 rounded border text-[11px]" /></td>${rec.b.map((v, bi) => `<td class="p-1 text-center"><button onclick="togglePPG('${g.key}',${bi})" class="w-6 h-6 rounded ${v?'bg-emerald-500 text-white':'input-el border'}">${v?'✓':''}</button></td>`).join('')}<td class="p-2 font-bold text-emerald-400 whitespace-nowrap">${rp(jml)}</td></tr>`;
+                  }).join('');
+                  return rows + `<tr class="tbl-head font-extrabold"><td colspan="15" class="p-2 text-right">TOTAL KESELURUHAN SEMUA GURU:</td><td class="p-2 text-emerald-400 whitespace-nowrap">${rp(grandTotal)}</td></tr>`;
+                })()}
               </tbody>
             </table>
             ${renderTTD()}
@@ -1048,12 +1138,11 @@
       const notifs = getNotifs();
       let content = '';
       if (state.menu === 'dashboard') content = renderDashboard();
-      else if (state.menu === 'sekolah_verifikasi') content = renderSekolahVerifikasi();
+      else if (state.menu === 'pengaturan_sekolah' || state.menu === 'verifikasi_akun' || state.menu === 'sekolah_verifikasi') content = renderSekolahVerifikasi();
       else if (state.menu === 'siswa') content = renderDataSiswa();
       else if (state.menu === 'buku') content = renderPosBarang('buku', 'Buku Sekolah');
       else if (state.menu === 'atribut') content = renderPosBarang('atribut', 'Atribut Sekolah');
-      else if (state.menu === 'olahraga') content = renderPosBarang('olahraga', 'Baju Olahraga');
-      else if (state.menu === 'batik') content = renderPosBarang('batik', 'Baju Batik');
+      else if (state.menu === 'olahraga_batik' || state.menu === 'olahraga' || state.menu === 'batik') content = renderOlahragaBatik();
       else if (state.menu === 'insidental_ppg') content = renderInsidentalPPG();
       else if (state.menu === 'dansos') content = renderKasSimple('dansos', 'Dana Sosial');
       else if (state.menu === 'bos') content = renderKasSimple('bos', 'Dana BOS');
@@ -1093,15 +1182,15 @@
               </div>
               ${catBtn('utama', 'Menu Utama', `
                 ${navItem('dashboard', '📊', 'Dashboard')}
-                ${state.user.role === 'admin' ? navItem('sekolah_verifikasi', '🏫', 'Sekolah & Verifikasi') : ''}
+                ${state.user.role === 'admin' ? navItem('pengaturan_sekolah', '⚙️', 'Pengaturan Sekolah') : ''}
+                ${state.user.role === 'admin' ? navItem('verifikasi_akun', '✅', 'Verifikasi Akun') : ''}
                 ${navItem('siswa', '🎓', 'Data Siswa')}
               `)}
               ${catBtn('pembayaran', 'Pembayaran & Tabungan', `
                 ${navItem('buku', '📘', 'Buku Sekolah')}
                 ${navItem('tabungan', '💰', 'Tabungan Siswa')}
                 ${navItem('atribut', '🎒', 'Atribut Sekolah')}
-                ${navItem('olahraga', '🏃', 'Baju Olahraga')}
-                ${navItem('batik', '👕', 'Baju Batik')}
+                ${navItem('olahraga_batik', '👕', 'Olahraga & Batik')}
               `)}
               ${catBtn('kas', 'Kas & Operasional', `
                 ${navItem('insidental_ppg', '📝', 'Insidental & PPG')}

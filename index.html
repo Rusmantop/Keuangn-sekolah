@@ -43,6 +43,10 @@
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print"></div>
 
   <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, collection, addDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
     // KONFIGURASI APLIKASI
     const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY / PUBLISH agar terhubung murni ke Firebase tanpa data dummy
 
@@ -55,6 +59,14 @@
   messagingSenderId: "215124141617",
   appId: "1:215124141617:web:10ebd2694d776b5b289710"
 };
+
+    let fbAuth = null;
+    let fbDb = null;
+    if (!IS_PREVIEW) {
+      const fbApp = initializeApp(firebaseConfig);
+      fbAuth = getAuth(fbApp);
+      fbDb = getFirestore(fbApp);
+    }
 
     // Dynamic Service Worker untuk PWA 1 File
     if ('serviceWorker' in navigator) {
@@ -119,10 +131,10 @@
 
     // State Global Aplikasi
     window.state = {
-      user: null, // { role: 'admin' | 'pengelola', nama, email, nip, kelas, rombel, pos_akses }
-      authMode: 'login', // 'login' | 'register'
-      activeMenu: 'dashboard', // 'dashboard' | 'siswa' | 'pengelola' | 'pengaturan' | 'laporan' | 'arsip' | pos_id
-      activeSubTab: 'pembayaran', // 'input' | 'pembayaran' | 'rekap'
+      user: null,
+      authMode: 'login',
+      activeMenu: 'dashboard',
+      activeSubTab: 'pembayaran',
       sidebarOpen: false,
       sidebarDesktopOpen: true,
       payMenuOpen: true,
@@ -142,7 +154,6 @@
         harga_batik: 110000,
         nominal_dansos: 2000
       },
-      // Data dummy terbatas hanya saat IS_PREVIEW = true
       pengelola: IS_PREVIEW ? [
         {
           id: 'p1',
@@ -209,7 +220,6 @@
       ] : []
     };
 
-    // Helper Functions
     const getPosMeta = (id) => POS_LIST.find(p => p.id === id) || { id: 'guru_kelas', label: 'Guru Kelas', color: '#059669', bg: 'bg-emerald-600', text: 'text-emerald-700', light: 'bg-emerald-50', border: 'border-emerald-200', icon: '👨‍🏫' };
     const formatRupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const parseRupiah = (s) => parseInt(String(s || '').replace(/[^0-9]/g, ''), 10) || 0;
@@ -226,7 +236,6 @@
       setTimeout(() => d.remove(), 3200);
     };
 
-    // Export Excel Helpers (Berwarna)
     const downloadExcelTemplateSiswa = (kelasName = 'Kelas 1') => {
       const data = [
         ['NISN', 'NAMA SISWA', 'KELAS', 'ROMBEL'],
@@ -314,7 +323,6 @@
       reader.readAsArrayBuffer(file);
     };
 
-    // Kamera Selfie & Deteksi Kedipan Mata (Liveness Simulation / Live Camera)
     const startSelfieCamera = async () => {
       try {
         const video = document.getElementById('selfieVideo');
@@ -354,35 +362,66 @@
       render();
     };
 
-    // Auth Actions
-    const handleLogin = (e) => {
+    // Auth Actions (Mendukung Mode Preview & Firebase Produksi)
+    const handleLogin = async (e) => {
       e.preventDefault();
       const id = document.getElementById('loginId').value.trim();
       const pass = document.getElementById('loginPass').value;
 
-      if (IS_PREVIEW && id === 'admin' && pass === 'admin123') {
-        state.user = { role: 'admin', nama: 'Administrator Utama', email: 'admin@sekolah.id', pos_akses: 'all' };
-        state.activeMenu = 'dashboard';
+      if (IS_PREVIEW) {
+        if (id === 'admin' && pass === 'admin123') {
+          state.user = { role: 'admin', nama: 'Administrator Utama', email: 'admin@sekolah.id', pos_akses: 'all' };
+          state.activeMenu = 'dashboard';
+          render();
+          return;
+        }
+        const found = state.pengelola.find(p => (p.email === id || p.nip === id) && p.password === pass);
+        if (!found) {
+          showToast('Email/NIP atau sandi salah!', 'error');
+          return;
+        }
+        if (found.status_verifikasi !== 'approved') {
+          showToast('Akun Anda masih menunggu verifikasi Admin.', 'error');
+          return;
+        }
+        state.user = { role: 'pengelola', ...found };
+        state.activeMenu = found.pos_akses === 'guru_kelas' ? 'buku' : found.pos_akses;
+        state.activeSubTab = 'pembayaran';
         render();
         return;
       }
 
-      const found = state.pengelola.find(p => (p.email === id || p.nip === id) && p.password === pass);
-      if (!found) {
-        showToast('Email/NIP atau sandi salah!', 'error');
-        return;
+      // Mode Produksi (IS_PREVIEW = false): Login Admin via Firebase Auth, Pengelola via Firestore
+      try {
+        const cred = await signInWithEmailAndPassword(fbAuth, id, pass);
+        state.user = { role: 'admin', nama: cred.user.email, email: cred.user.email, pos_akses: 'all' };
+        state.activeMenu = 'dashboard';
+        showToast('Login Admin berhasil!');
+        render();
+      } catch (authErr) {
+        try {
+          const snap = await getDocs(collection(fbDb, 'users_pengelola'));
+          const allPengelola = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const found = allPengelola.find(p => (p.email === id || p.nip === id) && p.password === pass);
+          if (!found) {
+            showToast('Email/NIP atau sandi salah!', 'error');
+            return;
+          }
+          if (found.status_verifikasi !== 'approved') {
+            showToast('Akun Anda masih menunggu verifikasi Admin.', 'error');
+            return;
+          }
+          state.user = { role: 'pengelola', ...found };
+          state.activeMenu = found.pos_akses === 'guru_kelas' ? 'buku' : found.pos_akses;
+          state.activeSubTab = 'pembayaran';
+          render();
+        } catch (dbErr) {
+          showToast('Gagal terhubung ke Firebase: ' + dbErr.message, 'error');
+        }
       }
-      if (found.status_verifikasi !== 'approved') {
-        showToast('Akun Anda masih menunggu verifikasi Admin.', 'error');
-        return;
-      }
-      state.user = { role: 'pengelola', ...found };
-      state.activeMenu = found.pos_akses === 'guru_kelas' ? 'buku' : found.pos_akses;
-      state.activeSubTab = 'pembayaran';
-      render();
     };
 
-    const handleRegister = (e) => {
+    const handleRegister = async (e) => {
       e.preventDefault();
       const nama = document.getElementById('regNama').value.trim();
       const nip = document.getElementById('regNip').value.trim();
@@ -397,15 +436,20 @@
         return;
       }
 
-      state.pengelola.push({
-        id: 'p' + Date.now(),
+      const newUser = {
         nama, nip, email, password, kelas, rombel, pos_akses,
         theme_color: USER_THEME_PALETTE[state.pengelola.length % USER_THEME_PALETTE.length],
         status_verifikasi: 'pending',
         foto_selfie: state.selfieDataUrl,
         liveness_verified: true,
         tanggal_daftar: new Date().toISOString().slice(0, 10)
-      });
+      };
+
+      if (!IS_PREVIEW && fbDb) {
+        await addDoc(collection(fbDb, 'users_pengelola'), newUser);
+      } else {
+        state.pengelola.push({ id: 'p' + Date.now(), ...newUser });
+      }
 
       state.selfieDataUrl = null;
       state.blinkDetected = false;
@@ -414,13 +458,15 @@
       render();
     };
 
-    const logout = () => {
+    const logout = async () => {
+      if (!IS_PREVIEW && fbAuth) {
+        await signOut(fbAuth).catch(() => {});
+      }
       state.user = null;
       state.activeMenu = 'dashboard';
       render();
     };
 
-    // Header & Signature untuk Cetak A4 Landscape
     const renderPrintHeader = (title) => `
       <div class="print-only mb-4 text-center border-b-2 border-slate-900 pb-2">
         <h1 class="text-lg font-extrabold uppercase">${state.settings.nama_sekolah}</h1>
@@ -440,7 +486,6 @@
       </div>
     `;
 
-    // Kirim Rekap ke Admin / Pos Tujuan
     const kirimRekapKe = (pos, total, tujuan = 'Admin Utama') => {
       state.arsip.unshift({
         id: 'a' + Date.now(),
@@ -457,7 +502,6 @@
       render();
     };
 
-    // Komponen Sub-Menu Navigasi di Setiap Pos Pembayaran
     const renderPosSubTabs = (meta) => `
       <div class="flex gap-2 border-b border-slate-200 mb-5 overflow-x-auto no-print">
         ${[
@@ -473,7 +517,6 @@
       </div>
     `;
 
-    // RENDER POS UMUM (Buku, Atribut, Baju Olahraga & Batik)
     const renderPosBarangSiswa = (posId) => {
       const meta = getPosMeta(posId);
       const isSeragam = posId === 'seragam';
@@ -657,7 +700,6 @@
       `;
     };
 
-    // RENDER POS TABUNGAN SISWA (Per Bulan, Pilihan Bulan, Per Guru)
     const renderPosTabungan = () => {
       const meta = getPosMeta('tabungan');
       const rows = state.tabungan.filter(t => Number(t.bulan) === Number(state.filterBulan));
@@ -750,7 +792,6 @@
       `;
     };
 
-    // RENDER INSIDENTAL & PPG
     const renderPosInsidentalPPG = () => {
       const meta = getPosMeta('insidental_ppg');
       let saldoKas = 0;
@@ -822,7 +863,7 @@
                       <td class="p-2 border font-semibold whitespace-nowrap">${g.nama}</td>
                       ${Array.from({ length: 12 }, (_, i) => {
                         const v = g.ppg_bulan?.[i + 1] || 0;
-                        return `<td class="p-1 border text-center cursor-pointer hover:bg-rose-100 ${v ? 'bg-emerald-50 text-emerald-700 font-bold' : ''}" onclick="if(!g.ppg_bulan)g.ppg_bulan={}; const cur=state.guru[${idx}].ppg_bulan[${i+1}]; state.guru[${idx}].ppg_bulan[${i+1}]=cur?0:350000; window.render();">${v ? '✓' : '-'}</td>`;
+                        return `<td class="p-1 border text-center cursor-pointer hover:bg-rose-100 ${v ? 'bg-emerald-50 text-emerald-700 font-bold' : ''}" onclick="if(!state.guru[${idx}].ppg_bulan)state.guru[${idx}].ppg_bulan={}; const cur=state.guru[${idx}].ppg_bulan[${i+1}]; state.guru[${idx}].ppg_bulan[${i+1}]=cur?0:350000; window.render();">${v ? '✓' : '-'}</td>`;
                       }).join('')}
                       <td class="p-2 border text-center text-emerald-700 font-bold">Valid</td>
                     </tr>
@@ -846,7 +887,6 @@
       `;
     };
 
-    // RENDER DANSOS / BOS
     const renderKasSimple = (posId) => {
       const meta = getPosMeta(posId);
       const rows = posId === 'bos' ? state.bos : state.dansos;
@@ -907,7 +947,6 @@
       `;
     };
 
-    // RENDER HALAMAN LOGIN & PENDAFTARAN
     const renderAuth = () => `
       <div class="min-h-screen bg-slate-950 flex items-center justify-center p-4">
         <div class="w-full max-w-md rounded-3xl neon-card p-6 text-white space-y-5">
@@ -964,7 +1003,6 @@
       </div>
     `;
 
-    // MAIN RENDER
     const render = () => {
       const app = document.getElementById('app');
       if (!state.user) {
@@ -976,7 +1014,6 @@
       const activeMeta = getPosMeta(state.activeMenu);
       const pendingCount = state.pengelola.filter(p => p.status_verifikasi === 'pending').length;
 
-      // Pos yang boleh dilihat user: Admin lihat semua; Pengelola lihat pos tugas + Buku + Tabungan
       const allowedPosIds = isAdmin
         ? POS_LIST.map(p => p.id)
         : Array.from(new Set(['buku', 'tabungan', ...(state.user.pos_akses && state.user.pos_akses !== 'guru_kelas' ? [state.user.pos_akses] : [])]));
@@ -1138,7 +1175,6 @@
 
       app.innerHTML = `
         <div class="min-h-screen flex ${bgShell}">
-          <!-- Slide-Bar Sidebar -->
           <aside class="fixed inset-y-0 left-0 z-40 w-64 transform transition-transform duration-200 ${sidebarBg} ${state.sidebarOpen ? 'translate-x-0' : '-translate-x-full'} ${state.sidebarDesktopOpen ? 'lg:translate-x-0 lg:static' : 'lg:hidden'} flex flex-col no-print">
             <div class="p-4 flex items-center justify-between border-b border-white/10">
               <span class="font-extrabold text-base tracking-tight">SIMKEU Sekolah</span>
@@ -1171,7 +1207,6 @@
             </div>
           </aside>
 
-          <!-- Main Area -->
           <div class="flex-1 flex flex-col min-w-0">
             <header class="h-14 px-4 flex items-center justify-between border-b ${isAdmin ? 'border-slate-800 bg-slate-900/80' : 'bg-white border-slate-200'} no-print">
               <button onclick="if(window.innerWidth<1024){state.sidebarOpen=!state.sidebarOpen;}else{state.sidebarDesktopOpen=!state.sidebarDesktopOpen;} window.render();" class="px-3 py-1.5 rounded-lg text-sm font-bold ${isAdmin ? 'bg-slate-800 text-cyan-400' : 'bg-slate-100 text-slate-800'}">☰ Menu</button>
@@ -1183,7 +1218,6 @@
       `;
     };
 
-    // Expose functions to window for inline event handlers
     Object.assign(window, {
       render,
       handleLogin,
@@ -1202,7 +1236,6 @@
       importExcelGuru
     });
 
-    // Initial render
     render();
   </script>
 </body>

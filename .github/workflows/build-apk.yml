@@ -1,4 +1,4 @@
-name: Build Multi-App APK (Ikon Unik per Aplikasi)
+name: Build Multi-App APK (Kamera Aktif & Ikon Nama+Gambar)
 
 on:
   push:
@@ -31,6 +31,7 @@ jobs:
             id: "com.rapor.digital.app"
             apk: "Rapor-Digital.apk"
             badge: "RD"
+            label: "RAPOR"
             theme: "book"
             c1: "14,165,233"
             c2: "79,70,229"
@@ -40,6 +41,7 @@ jobs:
             id: "com.simkeu.sekolah.app"
             apk: "SIMKEU-Sekolah.apk"
             badge: "SK"
+            label: "SIMKEU"
             theme: "chart"
             c1: "16,185,129"
             c2: "6,95,70"
@@ -48,7 +50,8 @@ jobs:
             name: "Aku Lapor Bos"
             id: "com.akulapor.bos.app"
             apk: "Aku-Lapor-Bos.apk"
-            badge: "BS"
+            badge: "BOS"
+            label: "LAPOR BOS"
             theme: "wallet"
             c1: "249,115,22"
             c2: "185,28,28"
@@ -58,6 +61,7 @@ jobs:
             id: "com.sekolah.digital.app"
             apk: "Sekolah-Digital.apk"
             badge: "SD"
+            label: "SEKOLAH"
             theme: "shield"
             c1: "236,72,153"
             c2: "124,58,237"
@@ -111,7 +115,19 @@ jobs:
           npx cap init "${{ matrix.app.name }}" "${{ matrix.app.id }}" --web-dir www
           npx cap add android
 
-      - name: 5. Generate Ikon Berbeda per Aplikasi (1024x1024)
+          cat <<EOF > capacitor.config.json
+          {
+            "appId": "${{ matrix.app.id }}",
+            "appName": "${{ matrix.app.name }}",
+            "webDir": "www",
+            "server": {
+              "androidScheme": "https",
+              "allowMixedContent": true
+            }
+          }
+          EOF
+
+      - name: 5. Generate Ikon Campuran Gambar + Nama Aplikasi (1024x1024)
         run: |
           mkdir -p assets
           if [ -f "apps/${{ matrix.app.key }}/icon.png" ]; then
@@ -124,11 +140,21 @@ jobs:
           def parse_rgb(val):
               return tuple(int(x.strip()) for x in val.split(","))
 
+          def load_font(size):
+              for path in (
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                  "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+              ):
+                  if os.path.exists(path):
+                      return ImageFont.truetype(path, size)
+              return ImageFont.load_default()
+
           c1 = parse_rgb(os.environ["ICON_C1"])
           c2 = parse_rgb(os.environ["ICON_C2"])
           accent = parse_rgb(os.environ["ICON_ACCENT"])
           theme = os.environ["ICON_THEME"]
           badge = os.environ["ICON_BADGE"]
+          label = os.environ["ICON_LABEL"]
 
           size = 1024
           img = Image.new("RGBA", (size, size), (15, 23, 42, 255))
@@ -143,56 +169,58 @@ jobs:
               draw.line([(0, y), (size, y)], fill=(r, g, b, 255))
 
           # Bingkai sudut membulat
-          pad = 72
-          draw.rounded_rectangle([pad, pad, size - pad, size - pad], radius=220, outline=(255, 255, 255, 110), width=12)
+          pad = 64
+          draw.rounded_rectangle([pad, pad, size - pad, size - pad], radius=210, outline=(255, 255, 255, 120), width=12)
 
-          left, top, right, bottom = 215, 245, 809, 779
+          # Area ilustrasi (bagian atas-tengah)
+          left, top, right, bottom = 190, 175, 834, 675
           if theme == "book":
-              # Ikon buku terbuka (Rapor Digital)
               mid = (left + right) // 2
-              draw.rounded_rectangle([left, top + 60, right, bottom - 40], radius=48, fill=(255, 255, 255, 245))
-              draw.line([(mid, top + 92), (mid, bottom - 72)], fill=c2, width=14)
-              for off in (150, 220, 290):
-                  draw.rounded_rectangle([left + 58, top + off, mid - 46, top + off + 24], radius=12, fill=(148, 163, 184, 255))
-                  draw.rounded_rectangle([mid + 46, top + off, right - 58, top + off + 24], radius=12, fill=(148, 163, 184, 255))
+              draw.rounded_rectangle([left, top + 65, right, bottom - 30], radius=52, fill=(255, 255, 255, 248))
+              draw.line([(mid, top + 98), (mid, bottom - 62)], fill=c2, width=16)
+              for off in (155, 225, 295):
+                  draw.rounded_rectangle([left + 64, top + off, mid - 50, top + off + 24], radius=12, fill=(148, 163, 184, 255))
+                  draw.rounded_rectangle([mid + 50, top + off, right - 64, top + off + 24], radius=12, fill=(148, 163, 184, 255))
           elif theme == "chart":
-              # Ikon grafik batang naik (SIMKEU Sekolah)
-              draw.rounded_rectangle([left, top + 40, right, bottom - 40], radius=56, fill=(255, 255, 255, 245))
+              draw.rounded_rectangle([left, top + 45, right, bottom - 35], radius=56, fill=(255, 255, 255, 248))
               bars = [
-                  (left + 95, bottom - 220, 96, c1),
-                  (left + 235, bottom - 330, 96, c2),
-                  (left + 375, bottom - 440, 96, accent),
+                  (left + 100, bottom - 220, 108, c1),
+                  (left + 258, bottom - 335, 108, c2),
+                  (left + 416, bottom - 445, 108, accent),
               ]
               for x0, y0, w, col in bars:
-                  draw.rounded_rectangle([x0, y0, x0 + w, bottom - 105], radius=20, fill=col)
+                  draw.rounded_rectangle([x0, y0, x0 + w, bottom - 95], radius=22, fill=col)
           elif theme == "wallet":
-              # Ikon dompet / kas BOS (Aku Lapor Bos)
-              draw.rounded_rectangle([left, top + 95, right, bottom - 65], radius=64, fill=(255, 255, 255, 245))
-              draw.rounded_rectangle([right - 210, top + 215, right + 20, top + 365], radius=44, fill=accent, outline=(15, 23, 42, 255), width=10)
-              draw.ellipse([right - 145, top + 265, right - 95, top + 315], fill=(255, 255, 255, 255))
+              draw.rounded_rectangle([left, top + 95, right, bottom - 55], radius=64, fill=(255, 255, 255, 248))
+              draw.rounded_rectangle([right - 220, top + 215, right + 20, top + 375], radius=44, fill=accent, outline=(15, 23, 42, 255), width=10)
+              draw.ellipse([right - 150, top + 268, right - 98, top + 320], fill=(255, 255, 255, 255))
           else:
-              # Ikon perisai / hub (Sekolah Digital)
               pts = [
-                  (512, top + 30),
-                  (right - 40, top + 145),
-                  (right - 95, bottom - 170),
-                  (512, bottom - 25),
-                  (left + 95, bottom - 170),
-                  (left + 40, top + 145),
+                  (512, top + 25),
+                  (right - 25, top + 145),
+                  (right - 95, bottom - 150),
+                  (512, bottom - 15),
+                  (left + 95, bottom - 150),
+                  (left + 25, top + 145),
               ]
-              draw.polygon(pts, fill=(255, 255, 255, 245), outline=accent)
-              draw.ellipse([392, 410, 632, 650], fill=c2)
+              draw.polygon(pts, fill=(255, 255, 255, 248), outline=accent)
+              draw.ellipse([392, 345, 632, 585], fill=c2)
 
-          # Lencana inisial unik di pojok kanan atas
-          bx, by, br = right - 20, top + 15, 112
+          # Pita nama aplikasi di bagian bawah ikon
+          banner_rect = [125, 725, 899, 885]
+          draw.rounded_rectangle(banner_rect, radius=46, fill=(15, 23, 42, 225), outline=accent, width=8)
+          label_font = load_font(78 if len(label) <= 7 else 64)
+          lb = draw.textbbox((0, 0), label, font=label_font)
+          lw, lh = lb[2] - lb[0], lb[3] - lb[1]
+          draw.text((512 - lw / 2, 805 - lh / 2 - 6), label, fill=(255, 255, 255, 255), font=label_font)
+
+          # Lencana kode singkat di pojok kanan atas
+          bx, by, br = right - 10, top + 35, 108
           draw.ellipse([bx - br, by - br, bx + br, by + br], fill=accent, outline=(255, 255, 255, 255), width=12)
-          try:
-              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 84)
-          except Exception:
-              font = ImageFont.load_default()
-          bbox = draw.textbbox((0, 0), badge, font=font)
-          tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-          draw.text((bx - tw / 2, by - th / 2 - 6), badge, fill=(15, 23, 42, 255), font=font)
+          badge_font = load_font(66 if len(badge) >= 3 else 78)
+          bb = draw.textbbox((0, 0), badge, font=badge_font)
+          bw, bh = bb[2] - bb[0], bb[3] - bb[1]
+          draw.text((bx - bw / 2, by - bh / 2 - 6), badge, fill=(15, 23, 42, 255), font=badge_font)
 
           img.save("assets/icon.png")
           PY
@@ -201,12 +229,13 @@ jobs:
             ICON_ACCENT="${{ matrix.app.accent }}" \
             ICON_THEME="${{ matrix.app.theme }}" \
             ICON_BADGE="${{ matrix.app.badge }}" \
+            ICON_LABEL="${{ matrix.app.label }}" \
             python3 /tmp/make_icon.py
           fi
           cp assets/icon.png assets/splash.png
           npx capacitor-assets generate --android || true
 
-      - name: 6. Update Nama Aplikasi & AndroidManifest.xml
+      - name: 6. Update Nama Aplikasi & Izin Kamera di AndroidManifest.xml
         run: |
           cat <<'PY' > /tmp/update_manifest.py
           import os
@@ -251,6 +280,13 @@ jobs:
               if perm not in existing_perms:
                   root.insert(0, ET.Element("uses-permission", {f"{ns}name": perm}))
 
+          existing_features = {el.attrib.get(f"{ns}name") for el in root.findall("uses-feature")}
+          if "android.hardware.camera" not in existing_features:
+              root.append(ET.Element("uses-feature", {
+                  f"{ns}name": "android.hardware.camera",
+                  f"{ns}required": "false",
+              }))
+
           app = root.find("application")
           if app is not None:
               app.set(f"{ns}usesCleartextTraffic", "true")
@@ -260,28 +296,64 @@ jobs:
           PY
           APP_NAME="${{ matrix.app.name }}" python3 /tmp/update_manifest.py
 
-      - name: 7. Aktifkan Izin WebView Otomatis (Kamera & Mic)
+      - name: 7. Aktifkan Runtime Permission & Izin Kamera WebView Otomatis
         run: |
           MAIN_ACTIVITY="android/app/src/main/java/$(echo "${{ matrix.app.id }}" | tr '.' '/')/MainActivity.java"
           if [ -f "$MAIN_ACTIVITY" ]; then
             cat <<EOF > "$MAIN_ACTIVITY"
           package ${{ matrix.app.id }};
 
+          import android.Manifest;
+          import android.content.pm.PackageManager;
+          import android.os.Build;
           import android.os.Bundle;
           import android.webkit.PermissionRequest;
-          import android.webkit.WebChromeClient;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebChromeClient;
+          import java.util.ArrayList;
+          import java.util.List;
 
           public class MainActivity extends BridgeActivity {
+            private static final int PERMISSION_REQUEST_CODE = 1001;
+
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
-              this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
+              requestDevicePermissions();
+
+              this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
                   runOnUiThread(() -> request.grant(request.getResources()));
                 }
               });
+            }
+
+            private boolean hasPermission(String permission) {
+              return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED;
+            }
+
+            private void requestDevicePermissions() {
+              List<String> needed = new ArrayList<>();
+              if (!hasPermission(Manifest.permission.CAMERA)) {
+                needed.add(Manifest.permission.CAMERA);
+              }
+              if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                needed.add(Manifest.permission.RECORD_AUDIO);
+              }
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                  && !hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+                needed.add(Manifest.permission.POST_NOTIFICATIONS);
+              }
+              if (!needed.isEmpty()) {
+                ActivityCompat.requestPermissions(
+                  this,
+                  needed.toArray(new String[0]),
+                  PERMISSION_REQUEST_CODE
+                );
+              }
             }
           }
           EOF

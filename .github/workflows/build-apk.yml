@@ -160,7 +160,6 @@ jobs:
           img = Image.new("RGBA", (size, size), (15, 23, 42, 255))
           draw = ImageDraw.Draw(img)
 
-          # Latar gradasi unik per aplikasi
           for y in range(size):
               t = y / (size - 1)
               r = int(c1[0] * (1 - t) + c2[0] * t)
@@ -168,11 +167,9 @@ jobs:
               b = int(c1[2] * (1 - t) + c2[2] * t)
               draw.line([(0, y), (size, y)], fill=(r, g, b, 255))
 
-          # Bingkai sudut membulat
           pad = 64
           draw.rounded_rectangle([pad, pad, size - pad, size - pad], radius=210, outline=(255, 255, 255, 120), width=12)
 
-          # Area ilustrasi (bagian atas-tengah)
           left, top, right, bottom = 190, 175, 834, 675
           if theme == "book":
               mid = (left + right) // 2
@@ -206,7 +203,6 @@ jobs:
               draw.polygon(pts, fill=(255, 255, 255, 248), outline=accent)
               draw.ellipse([392, 345, 632, 585], fill=c2)
 
-          # Pita nama aplikasi di bagian bawah ikon
           banner_rect = [125, 725, 899, 885]
           draw.rounded_rectangle(banner_rect, radius=46, fill=(15, 23, 42, 225), outline=accent, width=8)
           label_font = load_font(78 if len(label) <= 7 else 64)
@@ -214,7 +210,6 @@ jobs:
           lw, lh = lb[2] - lb[0], lb[3] - lb[1]
           draw.text((512 - lw / 2, 805 - lh / 2 - 6), label, fill=(255, 255, 255, 255), font=label_font)
 
-          # Lencana kode singkat di pojok kanan atas
           bx, by, br = right - 10, top + 35, 108
           draw.ellipse([bx - br, by - br, bx + br, by + br], fill=accent, outline=(255, 255, 255, 255), width=12)
           badge_font = load_font(66 if len(badge) >= 3 else 78)
@@ -299,8 +294,8 @@ jobs:
       - name: 7. Aktifkan Runtime Permission & Izin Kamera WebView Otomatis
         run: |
           MAIN_ACTIVITY="android/app/src/main/java/$(echo "${{ matrix.app.id }}" | tr '.' '/')/MainActivity.java"
-          if [ -f "$MAIN_ACTIVITY" ]; then
-            cat <<EOF > "$MAIN_ACTIVITY"
+          mkdir -p "$(dirname "$MAIN_ACTIVITY")"
+          cat <<EOF > "$MAIN_ACTIVITY"
           package ${{ matrix.app.id }};
 
           import android.Manifest;
@@ -308,6 +303,8 @@ jobs:
           import android.os.Build;
           import android.os.Bundle;
           import android.webkit.PermissionRequest;
+          import android.webkit.WebSettings;
+          import androidx.annotation.NonNull;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
@@ -317,18 +314,82 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
             private static final int PERMISSION_REQUEST_CODE = 1001;
+            private PermissionRequest pendingWebPermissionRequest;
 
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
+
+              WebSettings settings = this.bridge.getWebView().getSettings();
+              settings.setMediaPlaybackRequiresUserGesture(false);
+              settings.setJavaScriptEnabled(true);
+              settings.setDomStorageEnabled(true);
+
               requestDevicePermissions();
 
               this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
-                  runOnUiThread(() -> request.grant(request.getResources()));
+                  runOnUiThread(() -> {
+                    List<String> missingAndroidPerms = new ArrayList<>();
+                    for (String res : request.getResources()) {
+                      if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)
+                          && !hasPermission(Manifest.permission.CAMERA)) {
+                        missingAndroidPerms.add(Manifest.permission.CAMERA);
+                      } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)
+                          && !hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                        missingAndroidPerms.add(Manifest.permission.RECORD_AUDIO);
+                      }
+                    }
+
+                    if (!missingAndroidPerms.isEmpty()) {
+                      pendingWebPermissionRequest = request;
+                      ActivityCompat.requestPermissions(
+                        MainActivity.this,
+                        missingAndroidPerms.toArray(new String[0]),
+                        PERMISSION_REQUEST_CODE
+                      );
+                    } else {
+                      grantRequestedResources(request);
+                    }
+                  });
                 }
               });
+            }
+
+            private void grantRequestedResources(PermissionRequest request) {
+              List<String> granted = new ArrayList<>();
+              for (String res : request.getResources()) {
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                  if (hasPermission(Manifest.permission.CAMERA)) {
+                    granted.add(res);
+                  }
+                } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                  if (hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                    granted.add(res);
+                  }
+                } else {
+                  granted.add(res);
+                }
+              }
+              if (granted.isEmpty()) {
+                request.deny();
+              } else {
+                request.grant(granted.toArray(new String[0]));
+              }
+            }
+
+            @Override
+            public void onRequestPermissionsResult(
+                int requestCode,
+                @NonNull String[] permissions,
+                @NonNull int[] grantResults) {
+              super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+              if (requestCode == PERMISSION_REQUEST_CODE && pendingWebPermissionRequest != null) {
+                PermissionRequest req = pendingWebPermissionRequest;
+                pendingWebPermissionRequest = null;
+                runOnUiThread(() -> grantRequestedResources(req));
+              }
             }
 
             private boolean hasPermission(String permission) {
@@ -357,7 +418,6 @@ jobs:
             }
           }
           EOF
-          fi
 
       - name: 8. Sync & Build APK Debug (Dengan Retry Anti-429)
         env:

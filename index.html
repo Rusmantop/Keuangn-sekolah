@@ -29,6 +29,23 @@
     }
   </style>
 </head>
+  <head>
+  <!-- ... tag lain milikmu ... -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#000000" />
+</head>
+<body>
+  <!-- ... konten html kamu ... -->
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+
 <body class="app-bg min-h-screen antialiased">
   <div id="app"></div>
   <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl transition-all no-print"></div>

@@ -1,0 +1,318 @@
+name: Build Multi-App APK (Ikon Unik per Aplikasi)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      app_key:
+        description: "Pilih aplikasi (all, rapor, simkeu, bos, sekolah)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - rapor
+          - simkeu
+          - bos
+          - sekolah
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - key: rapor
+            name: "Rapor Digital"
+            id: "com.rapor.digital.app"
+            apk: "Rapor-Digital.apk"
+            badge: "RD"
+            theme: "book"
+            c1: "14,165,233"
+            c2: "79,70,229"
+            accent: "16,185,129"
+          - key: simkeu
+            name: "SIMKEU Sekolah"
+            id: "com.simkeu.sekolah.app"
+            apk: "SIMKEU-Sekolah.apk"
+            badge: "SK"
+            theme: "chart"
+            c1: "16,185,129"
+            c2: "6,95,70"
+            accent: "245,158,11"
+          - key: bos
+            name: "Aku Lapor Bos"
+            id: "com.akulapor.bos.app"
+            apk: "Aku-Lapor-Bos.apk"
+            badge: "BS"
+            theme: "wallet"
+            c1: "249,115,22"
+            c2: "185,28,28"
+            accent: "250,204,21"
+          - key: sekolah
+            name: "Sekolah Digital"
+            id: "com.sekolah.digital.app"
+            apk: "Sekolah-Digital.apk"
+            badge: "SD"
+            theme: "shield"
+            c1: "236,72,153"
+            c2: "124,58,237"
+            accent: "34,211,238"
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Setup Node.js, Java (JDK 21) & Python
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 2b. Cache Gradle & Android Dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: 3. Install Capacitor & Asset Generator
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install -D @capacitor/assets
+          pip install pillow
+
+      - name: 4. Siapkan folder www & Inisialisasi Capacitor
+        run: |
+          mkdir -p "www_${{ matrix.app.key }}"
+          if [ -d "apps/${{ matrix.app.key }}" ] && [ -f "apps/${{ matrix.app.key }}/index.html" ]; then
+            cp -r "apps/${{ matrix.app.key }}/." "www_${{ matrix.app.key }}/"
+          elif [ -f "www/index.html" ]; then
+            cp -r www/. "www_${{ matrix.app.key }}/"
+          elif [ -f "index.html" ]; then
+            cp index.html "www_${{ matrix.app.key }}/index.html"
+          else
+            echo "ERROR: index.html tidak ditemukan."
+            exit 1
+          fi
+
+          rm -rf www
+          mv "www_${{ matrix.app.key }}" www
+
+          npx cap init "${{ matrix.app.name }}" "${{ matrix.app.id }}" --web-dir www
+          npx cap add android
+
+      - name: 5. Generate Ikon Berbeda per Aplikasi (1024x1024)
+        run: |
+          mkdir -p assets
+          if [ -f "apps/${{ matrix.app.key }}/icon.png" ]; then
+            cp "apps/${{ matrix.app.key }}/icon.png" assets/icon.png
+          else
+            cat <<'PY' > /tmp/make_icon.py
+          import os
+          from PIL import Image, ImageDraw, ImageFont
+
+          def parse_rgb(val):
+              return tuple(int(x.strip()) for x in val.split(","))
+
+          c1 = parse_rgb(os.environ["ICON_C1"])
+          c2 = parse_rgb(os.environ["ICON_C2"])
+          accent = parse_rgb(os.environ["ICON_ACCENT"])
+          theme = os.environ["ICON_THEME"]
+          badge = os.environ["ICON_BADGE"]
+
+          size = 1024
+          img = Image.new("RGBA", (size, size), (15, 23, 42, 255))
+          draw = ImageDraw.Draw(img)
+
+          # Latar gradasi unik per aplikasi
+          for y in range(size):
+              t = y / (size - 1)
+              r = int(c1[0] * (1 - t) + c2[0] * t)
+              g = int(c1[1] * (1 - t) + c2[1] * t)
+              b = int(c1[2] * (1 - t) + c2[2] * t)
+              draw.line([(0, y), (size, y)], fill=(r, g, b, 255))
+
+          # Bingkai sudut membulat
+          pad = 72
+          draw.rounded_rectangle([pad, pad, size - pad, size - pad], radius=220, outline=(255, 255, 255, 110), width=12)
+
+          left, top, right, bottom = 215, 245, 809, 779
+          if theme == "book":
+              # Ikon buku terbuka (Rapor Digital)
+              mid = (left + right) // 2
+              draw.rounded_rectangle([left, top + 60, right, bottom - 40], radius=48, fill=(255, 255, 255, 245))
+              draw.line([(mid, top + 92), (mid, bottom - 72)], fill=c2, width=14)
+              for off in (150, 220, 290):
+                  draw.rounded_rectangle([left + 58, top + off, mid - 46, top + off + 24], radius=12, fill=(148, 163, 184, 255))
+                  draw.rounded_rectangle([mid + 46, top + off, right - 58, top + off + 24], radius=12, fill=(148, 163, 184, 255))
+          elif theme == "chart":
+              # Ikon grafik batang naik (SIMKEU Sekolah)
+              draw.rounded_rectangle([left, top + 40, right, bottom - 40], radius=56, fill=(255, 255, 255, 245))
+              bars = [
+                  (left + 95, bottom - 220, 96, c1),
+                  (left + 235, bottom - 330, 96, c2),
+                  (left + 375, bottom - 440, 96, accent),
+              ]
+              for x0, y0, w, col in bars:
+                  draw.rounded_rectangle([x0, y0, x0 + w, bottom - 105], radius=20, fill=col)
+          elif theme == "wallet":
+              # Ikon dompet / kas BOS (Aku Lapor Bos)
+              draw.rounded_rectangle([left, top + 95, right, bottom - 65], radius=64, fill=(255, 255, 255, 245))
+              draw.rounded_rectangle([right - 210, top + 215, right + 20, top + 365], radius=44, fill=accent, outline=(15, 23, 42, 255), width=10)
+              draw.ellipse([right - 145, top + 265, right - 95, top + 315], fill=(255, 255, 255, 255))
+          else:
+              # Ikon perisai / hub (Sekolah Digital)
+              pts = [
+                  (512, top + 30),
+                  (right - 40, top + 145),
+                  (right - 95, bottom - 170),
+                  (512, bottom - 25),
+                  (left + 95, bottom - 170),
+                  (left + 40, top + 145),
+              ]
+              draw.polygon(pts, fill=(255, 255, 255, 245), outline=accent)
+              draw.ellipse([392, 410, 632, 650], fill=c2)
+
+          # Lencana inisial unik di pojok kanan atas
+          bx, by, br = right - 20, top + 15, 112
+          draw.ellipse([bx - br, by - br, bx + br, by + br], fill=accent, outline=(255, 255, 255, 255), width=12)
+          try:
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 84)
+          except Exception:
+              font = ImageFont.load_default()
+          bbox = draw.textbbox((0, 0), badge, font=font)
+          tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+          draw.text((bx - tw / 2, by - th / 2 - 6), badge, fill=(15, 23, 42, 255), font=font)
+
+          img.save("assets/icon.png")
+          PY
+            ICON_C1="${{ matrix.app.c1 }}" \
+            ICON_C2="${{ matrix.app.c2 }}" \
+            ICON_ACCENT="${{ matrix.app.accent }}" \
+            ICON_THEME="${{ matrix.app.theme }}" \
+            ICON_BADGE="${{ matrix.app.badge }}" \
+            python3 /tmp/make_icon.py
+          fi
+          cp assets/icon.png assets/splash.png
+          npx capacitor-assets generate --android || true
+
+      - name: 6. Update Nama Aplikasi & AndroidManifest.xml
+        run: |
+          cat <<'PY' > /tmp/update_manifest.py
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          app_name = os.environ["APP_NAME"]
+          android_ns = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android_ns)
+
+          strings_path = Path("android/app/src/main/res/values/strings.xml")
+          if strings_path.exists():
+              s_tree = ET.parse(strings_path)
+              s_root = s_tree.getroot()
+              found = False
+              for item in s_root.findall("string"):
+                  if item.attrib.get("name") in ("app_name", "title_activity_main"):
+                      item.text = app_name
+                      found = True
+              if not found:
+                  el = ET.Element("string", {"name": "app_name"})
+                  el.text = app_name
+                  s_root.append(el)
+              s_tree.write(strings_path, encoding="utf-8", xml_declaration=True)
+
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest_path)
+          root = tree.getroot()
+          ns = f"{{{android_ns}}}"
+
+          permissions = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.VIBRATE",
+          ]
+          existing_perms = {el.attrib.get(f"{ns}name") for el in root.findall("uses-permission")}
+          for perm in permissions:
+              if perm not in existing_perms:
+                  root.insert(0, ET.Element("uses-permission", {f"{ns}name": perm}))
+
+          app = root.find("application")
+          if app is not None:
+              app.set(f"{ns}usesCleartextTraffic", "true")
+              app.set(f"{ns}label", "@string/app_name")
+
+          tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+          PY
+          APP_NAME="${{ matrix.app.name }}" python3 /tmp/update_manifest.py
+
+      - name: 7. Aktifkan Izin WebView Otomatis (Kamera & Mic)
+        run: |
+          MAIN_ACTIVITY="android/app/src/main/java/$(echo "${{ matrix.app.id }}" | tr '.' '/')/MainActivity.java"
+          if [ -f "$MAIN_ACTIVITY" ]; then
+            cat <<EOF > "$MAIN_ACTIVITY"
+          package ${{ matrix.app.id }};
+
+          import android.os.Bundle;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                  runOnUiThread(() -> request.grant(request.getResources()));
+                }
+              });
+            }
+          }
+          EOF
+          fi
+
+      - name: 8. Sync & Build APK Debug (Dengan Retry Anti-429)
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.workers.max=2"
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ATTEMPT=1
+          MAX_ATTEMPTS=4
+          until ./gradlew assembleDebug --no-daemon --max-workers=2; do
+            if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+              exit 1
+            fi
+            sleep $((ATTEMPT * 25))
+            ATTEMPT=$((ATTEMPT + 1))
+          done
+
+      - name: 9. Siapkan File APK Hasil Build
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/${{ matrix.app.apk }}"
+
+      - name: 10. Publish APK ke GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ matrix.app.key }}-v${{ github.run_number }}
+          name: "${{ matrix.app.name }} v${{ github.run_number }}"
+          files: dist/${{ matrix.app.apk }}
+          make_latest: false

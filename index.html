@@ -183,13 +183,28 @@
 
     const getKelasRombelList = () => {
       const set = new Set();
-      db.users.filter(u => u.sekolahId === db.activeSchoolId && u.kelas && u.kelas !== '-').forEach(u => set.add(`${u.kelas}|${u.rombel || 'A'}`));
-      db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas).forEach(s => set.add(`${s.kelas}|${s.rombel || 'A'}`));
+      db.users.filter(u => u.sekolahId === db.activeSchoolId && u.kelas && u.kelas !== '-').forEach(u => set.add(`${String(u.kelas).trim()}|${String(u.rombel || 'A').trim()}`));
+      db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas).forEach(s => set.add(`${String(s.kelas).trim()}|${String(s.rombel || 'A').trim()}`));
       if (!set.size) ['1','2','3','4','5','6'].forEach(k => set.add(`${k}|A`));
       return Array.from(set).sort().map(v => {
         const [kelas, rombel] = v.split('|');
         return { kelas, rombel, key: v, label: `Kelas ${kelas} ${rombel}` };
       });
+    };
+
+    const syncPosKelas = (krList) => {
+      if (!krList.length) return [];
+      const exists = krList.some(kr => kr.kelas === String(state.posKelas).trim() && kr.rombel === String(state.posRombel).trim());
+      if (!exists) {
+        state.posKelas = krList[0].kelas;
+        state.posRombel = krList[0].rombel;
+        state.siswaIdx = 0;
+      }
+      return db.siswa.filter(s =>
+        s.sekolahId === db.activeSchoolId &&
+        String(s.kelas).trim() === String(state.posKelas).trim() &&
+        String(s.rombel || 'A').trim() === String(state.posRombel).trim()
+      );
     };
 
     const getStatusBadge = (bayar, harga) => {
@@ -892,7 +907,7 @@
       if (!state.selectedItem && items.length) state.selectedItem = items[0].id;
       const selItem = items.find(i => i.id === state.selectedItem) || items[0];
       const krList = getKelasRombelList();
-      const siswaKls = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas === state.posKelas && s.rombel === state.posRombel);
+      const siswaKls = syncPosKelas(krList);
       const curSiswa = siswaKls[state.siswaIdx % (siswaKls.length || 1)] || { nama: '' };
       const trx = db.transaksi.filter(t => t.pos === pos && t.sekolahId === db.activeSchoolId);
       const totalBayar = trx.reduce((a, b) => a + Number(b.bayar || 0), 0);
@@ -994,7 +1009,7 @@
       const batik = db.transaksi.filter(t => t.pos === 'batik' && t.sekolahId === db.activeSchoolId);
       const items = db.barang.filter(b => b.pos === state.obJenis && b.sekolahId === db.activeSchoolId);
       const krList = getKelasRombelList();
-      const siswaKls = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas === state.posKelas && s.rombel === state.posRombel);
+      const siswaKls = syncPosKelas(krList);
       const curSiswa = siswaKls[state.siswaIdx % (siswaKls.length || 1)] || { nama: '' };
       const totOB = [...olahraga, ...batik].reduce((a, b) => a + Number(b.bayar || 0), 0);
 
@@ -1080,7 +1095,7 @@
     };
     const renderTabungan = () => {
       const krList = getKelasRombelList();
-      const siswaKls = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas === state.posKelas && s.rombel === state.posRombel);
+      const siswaKls = syncPosKelas(krList);
       const curSiswa = siswaKls[state.siswaIdx % (siswaKls.length || 1)] || { nama: '' };
       const list = db.tabungan.filter(t => t.sekolahId === db.activeSchoolId);
       const totalSaldo = list.reduce((a, b) => a + Number(b.setor || 0) - Number(b.tarik || 0), 0);

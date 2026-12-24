@@ -183,9 +183,9 @@
 
     const getKelasRombelList = () => {
       const set = new Set();
+      ['1','2','3','4','5','6'].forEach(k => set.add(`${k}|A`));
       db.users.filter(u => u.sekolahId === db.activeSchoolId && u.kelas && u.kelas !== '-').forEach(u => set.add(`${String(u.kelas).trim()}|${String(u.rombel || 'A').trim()}`));
       db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas).forEach(s => set.add(`${String(s.kelas).trim()}|${String(s.rombel || 'A').trim()}`));
-      if (!set.size) ['1','2','3','4','5','6'].forEach(k => set.add(`${k}|A`));
       return Array.from(set).sort().map(v => {
         const [kelas, rombel] = v.split('|');
         return { kelas, rombel, key: v, label: `Kelas ${kelas} ${rombel}` };

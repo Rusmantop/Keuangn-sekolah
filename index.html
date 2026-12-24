@@ -840,6 +840,26 @@
       });
       saveDB(); toast('Item barang ditambahkan.'); render();
     };
+    window.delBarang = (id) => {
+      db.barang = db.barang.filter(x => x.id !== id);
+      saveDB(); toast('Item barang dihapus.'); render();
+    };
+    window.delTransaksi = (id) => {
+      db.transaksi = db.transaksi.filter(x => x.id !== id);
+      saveDB(); toast('Data pembayaran dihapus.'); render();
+    };
+    window.delTabungan = (id) => {
+      db.tabungan = db.tabungan.filter(x => x.id !== id);
+      saveDB(); toast('Mutasi tabungan dihapus.'); render();
+    };
+    window.delKas = (key, id) => {
+      db[key] = (db[key] || []).filter(x => x.id !== id);
+      saveDB(); toast('Data kas dihapus.'); render();
+    };
+    window.delArsip = (id) => {
+      db.arsip = (db.arsip || []).filter(x => x.id !== id);
+      saveDB(); toast('Arsip dihapus.'); render();
+    };
     window.saveBayarBarang = (e, pos) => {
       e.preventDefault();
       const item = db.barang.find(b => b.id === document.getElementById('pbItem')?.value);
@@ -899,7 +919,7 @@
                 <input id="brHarga" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" required placeholder="Harga (mis. 50.000)" class="inp px-3 py-2 rounded-xl text-sm" />
                 <button class="py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">+ Tambah Item</button>
               </form>
-              <ul class="space-y-1 text-xs">${items.map(i=>`<li class="flex justify-between p-2 rounded-lg bg-slate-900/40"><span>${esc(i.nama)}</span><b class="text-cyan-400">${rp(i.harga)}</b></li>`).join('')}</ul>
+              <ul class="space-y-1 text-xs">${items.map(i=>`<li class="flex justify-between items-center p-2 rounded-lg bg-slate-900/40"><span>${esc(i.nama)}</span><div class="flex items-center gap-2"><b class="text-cyan-400">${rp(i.harga)}</b><button onclick="delBarang('${i.id}')" class="px-2 py-0.5 rounded bg-rose-600 text-white font-bold text-[10px]">Hapus</button></div></li>`).join('')}</ul>
             </div>` : ''}
 
           ${state.subTab === 'bayar' ? `
@@ -926,16 +946,17 @@
 
           <div class="surface border rounded-2xl p-4 overflow-x-auto">
             <table class="w-full text-xs text-left">
-              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Tgl</th><th class="p-2">Item</th><th class="p-2">Harga</th><th class="p-2">Bayar</th><th class="p-2">Status</th></tr></thead>
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Tgl</th><th class="p-2">Item</th><th class="p-2">Harga</th><th class="p-2">Bayar</th><th class="p-2">Status</th><th class="p-2 no-print">Aksi</th></tr></thead>
               <tbody>
                 ${trx.map((t, i) => `
                   <tr class="border-b border-slate-800/60">
                     <td class="p-2">${i+1}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2">${esc(t.item)}</td><td class="p-2">${rp(t.harga)}</td><td class="p-2 text-emerald-400 font-bold">${rp(t.bayar)}</td>
                     <td class="p-2">${getStatusBadge(t.bayar, t.harga)}</td>
+                    <td class="p-2 no-print"><button onclick="delTransaksi('${t.id}')" class="px-2 py-1 rounded bg-rose-600 text-white font-bold">Hapus</button></td>
                   </tr>`).join('')}
               </tbody>
               <tfoot>
-                <tr class="bg-slate-900/60 font-extrabold text-cyan-400"><td colspan="6" class="p-2 text-right">TOTAL PENERIMAAN</td><td colspan="2" class="p-2">${rp(totalBayar)}</td></tr>
+                <tr class="bg-slate-900/60 font-extrabold text-cyan-400"><td colspan="6" class="p-2 text-right">TOTAL PENERIMAAN</td><td colspan="3" class="p-2">${rp(totalBayar)}</td></tr>
               </tfoot>
             </table>
             ${ttdBlock()}
@@ -981,8 +1002,8 @@
         <div class="surface border rounded-2xl p-4 overflow-x-auto">
           <h3 class="font-bold text-sm text-cyan-400 mb-2">${title}</h3>
           <table class="w-full text-xs text-left">
-            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Item</th><th class="p-2">Bayar</th><th class="p-2">Status</th></tr></thead>
-            <tbody>${list.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2">${esc(t.item)}</td><td class="p-2 text-emerald-400 font-bold">${rp(t.bayar)}</td><td class="p-2">${getStatusBadge(t.bayar,t.harga)}</td></tr>`).join('')}</tbody>
+            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Item</th><th class="p-2">Bayar</th><th class="p-2">Status</th><th class="p-2 no-print">Aksi</th></tr></thead>
+            <tbody>${list.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2">${esc(t.item)}</td><td class="p-2 text-emerald-400 font-bold">${rp(t.bayar)}</td><td class="p-2">${getStatusBadge(t.bayar,t.harga)}</td><td class="p-2 no-print"><button onclick="delTransaksi('${t.id}')" class="px-2 py-1 rounded bg-rose-600 text-white font-bold">Hapus</button></td></tr>`).join('')}</tbody>
           </table>
         </div>`;
 
@@ -992,10 +1013,24 @@
             <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
               <h2 class="text-lg font-extrabold text-cyan-400">👕 Olahraga & Batik (2 Tabel Terpisah)</h2>
               <div class="flex flex-wrap gap-2">
+                <button onclick="state.subTab='input';render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.subTab==='input'?'bg-cyan-500 text-slate-950':'bg-slate-800 text-white'}">Input Data</button>
+                <button onclick="state.subTab='bayar';render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.subTab==='bayar'?'bg-cyan-500 text-slate-950':'bg-slate-800 text-white'}">Pembayaran</button>
+                <button onclick="state.subTab='rekap';render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.subTab==='rekap'?'bg-cyan-500 text-slate-950':'bg-slate-800 text-white'}">Rekap Data</button>
                 <button onclick="downloadPDF('Olahraga & Batik')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak / PDF</button>
                 <button onclick="kirimRekapKe('Olahraga & Batik','Admin',${totOB},${olahraga.length+batik.length})" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold">📨 Kirim ke Admin & Arsip</button>
               </div>
             </div>
+            ${state.subTab === 'input' ? `
+              <div class="mb-4">
+                <form onsubmit="addBarang(event, state.obJenis)" class="grid sm:grid-cols-4 gap-2 mb-3">
+                  <select onchange="state.obJenis=this.value;render()" class="inp px-3 py-2 rounded-xl text-sm"><option value="olahraga" ${state.obJenis==='olahraga'?'selected':''}>Baju Olahraga</option><option value="batik" ${state.obJenis==='batik'?'selected':''}>Baju Batik</option></select>
+                  <input id="brNama" required placeholder="Nama Item Seragam" class="inp px-3 py-2 rounded-xl text-sm" />
+                  <input id="brHarga" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" required placeholder="Harga (mis. 110.000)" class="inp px-3 py-2 rounded-xl text-sm" />
+                  <button class="py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">+ Tambah Item</button>
+                </form>
+                <ul class="space-y-1 text-xs">${items.map(i=>`<li class="flex justify-between items-center p-2 rounded-lg bg-slate-900/40"><span>${esc(i.nama)} (${esc(i.pos)})</span><div class="flex items-center gap-2"><b class="text-cyan-400">${rp(i.harga)}</b><button onclick="delBarang('${i.id}')" class="px-2 py-0.5 rounded bg-rose-600 text-white font-bold text-[10px]">Hapus</button></div></li>`).join('')}</ul>
+              </div>` : ''}
+            ${state.subTab === 'bayar' ? `
             <form onsubmit="saveBayarBarang(event, state.obJenis)" class="grid sm:grid-cols-3 gap-2">
               <select onchange="state.obJenis=this.value;render()" class="inp px-3 py-2 rounded-xl text-sm">
                 <option value="olahraga" ${state.obJenis==='olahraga'?'selected':''}>Baju Olahraga</option>
@@ -1013,7 +1048,7 @@
               <input id="pbTgl" type="date" value="${todayStr()}" class="inp px-3 py-2 rounded-xl text-sm" />
               <input id="pbBayar" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" required placeholder="Nominal Bayar (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
               <button class="sm:col-span-3 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">Simpan Pembayaran</button>
-            </form>
+            </form>` : ''}
           </div>
           <div class="grid md:grid-cols-2 gap-4">
             ${renderTbl('🏃 Kolom Baju Olahraga', olahraga)}
@@ -1079,9 +1114,9 @@
           </div>
           <div class="surface border rounded-2xl p-4 overflow-x-auto">
             <table class="w-full text-xs text-left">
-              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Setor</th><th class="p-2">Tarik</th><th class="p-2">Ket</th></tr></thead>
-              <tbody>${list.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2 text-emerald-400">${rp(t.setor)}</td><td class="p-2 text-rose-400">${rp(t.tarik)}</td><td class="p-2">${esc(t.ket)}</td></tr>`).join('')}</tbody>
-              <tfoot><tr class="bg-slate-900/60 font-extrabold text-amber-400"><td colspan="4" class="p-2 text-right">SALDO TABUNGAN</td><td colspan="3" class="p-2">${rp(totalSaldo)}</td></tr></tfoot>
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Setor</th><th class="p-2">Tarik</th><th class="p-2">Ket</th><th class="p-2 no-print">Aksi</th></tr></thead>
+              <tbody>${list.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2 text-emerald-400">${rp(t.setor)}</td><td class="p-2 text-rose-400">${rp(t.tarik)}</td><td class="p-2">${esc(t.ket)}</td><td class="p-2 no-print"><button onclick="delTabungan('${t.id}')" class="px-2 py-1 rounded bg-rose-600 text-white font-bold">Hapus</button></td></tr>`).join('')}</tbody>
+              <tfoot><tr class="bg-slate-900/60 font-extrabold text-amber-400"><td colspan="4" class="p-2 text-right">SALDO TABUNGAN</td><td colspan="4" class="p-2">${rp(totalSaldo)}</td></tr></tfoot>
             </table>
             ${ttdBlock()}
           </div>
@@ -1172,9 +1207,9 @@
           </div>
           <div class="surface border rounded-2xl p-4 overflow-x-auto">
             <table class="w-full text-xs text-left">
-              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Uraian</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Uraian</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th><th class="p-2 no-print">Aksi</th></tr></thead>
               <tbody>
-                ${db.kasInsidental.map((x,i) => { saldo += Number(x.masuk||0)-Number(x.keluar||0); return `<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(x.tgl)}</td><td class="p-2">${esc(x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td></tr>`; }).join('')}
+                ${db.kasInsidental.map((x,i) => { saldo += Number(x.masuk||0)-Number(x.keluar||0); return `<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(x.tgl)}</td><td class="p-2">${esc(x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td><td class="p-2 no-print"><button onclick="delKas('kasInsidental','${x.id}')" class="px-2 py-1 rounded bg-rose-600 text-white font-bold">Hapus</button></td></tr>`; }).join('')}
               </tbody>
             </table>
           </div>
@@ -1232,8 +1267,8 @@
           </div>
           <div class="surface border rounded-2xl p-4 overflow-x-auto">
             <table class="w-full text-xs text-left">
-              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th>${key==='dansos'?'<th class="p-2">Kelas</th>':''}<th class="p-2">Uraian</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
-              <tbody>${list.map((x,i)=>{ saldo += Number(x.masuk||0)-Number(x.keluar||0); return `<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(x.tgl)}</td>${key==='dansos'?`<td class="p-2">${esc(x.kelas||'-')}</td>`:''}<td class="p-2">${esc(x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td></tr>`; }).join('')}</tbody>
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th>${key==='dansos'?'<th class="p-2">Kelas</th>':''}<th class="p-2">Uraian</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th><th class="p-2 no-print">Aksi</th></tr></thead>
+              <tbody>${list.map((x,i)=>{ saldo += Number(x.masuk||0)-Number(x.keluar||0); return `<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(x.tgl)}</td>${key==='dansos'?`<td class="p-2">${esc(x.kelas||'-')}</td>`:''}<td class="p-2">${esc(x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td><td class="p-2 no-print"><button onclick="delKas('${key}','${x.id}')" class="px-2 py-1 rounded bg-rose-600 text-white font-bold">Hapus</button></td></tr>`; }).join('')}</tbody>
             </table>
             ${ttdBlock()}
           </div>
@@ -1248,9 +1283,9 @@
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-xs text-left">
-            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Pos</th><th class="p-2">Pengirim</th><th class="p-2">Tujuan</th><th class="p-2">Jml Data</th><th class="p-2">Total</th></tr></thead>
+            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Pos</th><th class="p-2">Pengirim</th><th class="p-2">Tujuan</th><th class="p-2">Jml Data</th><th class="p-2">Total</th><th class="p-2 no-print">Aksi</th></tr></thead>
             <tbody>
-              ${(db.arsip || []).map((a,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(a.tgl)}</td><td class="p-2 font-semibold">${esc(a.pos)}</td><td class="p-2">${esc(a.pengirim)}</td><td class="p-2">${esc(a.tujuan)}</td><td class="p-2">${a.jmlData}</td><td class="p-2 text-emerald-400 font-bold">${rp(a.totalNominal)}</td></tr>`).join('')}
+              ${(db.arsip || []).map((a,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(a.tgl)}</td><td class="p-2 font-semibold">${esc(a.pos)}</td><td class="p-2">${esc(a.pengirim)}</td><td class="p-2">${esc(a.tujuan)}</td><td class="p-2">${a.jmlData}</td><td class="p-2 text-emerald-400 font-bold">${rp(a.totalNominal)}</td><td class="p-2 no-print"><button onclick="delArsip('${a.id}')" class="px-2 py-1 rounded bg-rose-600 text-white font-bold">Hapus</button></td></tr>`).join('')}
             </tbody>
           </table>
         </div>
@@ -1289,6 +1324,7 @@
       const showBos = hasTugas('bos');
       const showManual = u.tugas?.startsWith('manual:');
       const showArsip = isAdmin;
+      const hasPembayaranMenu = showBuku || showTabungan || showAtribut || showSeragam;
       const hasKasMenu = showInsidental || showDansos || showBos || showManual;
 
       const notifs = window.getNotifs();
@@ -1339,12 +1375,12 @@
                 ${isAdmin ? navItem('verifikasi_akun', '✅', 'Verifikasi Akun') : ''}
                 ${navItem('siswa', '🎓', 'Data Siswa')}
               `)}
-              ${catBtn('pembayaran', 'Pembayaran & Tabungan', `
+              ${hasPembayaranMenu ? catBtn('pembayaran', 'Pembayaran & Tabungan', `
                 ${showBuku ? navItem('buku', '📘', 'Buku Sekolah') : ''}
                 ${showTabungan ? navItem('tabungan', '💰', 'Tabungan Siswa') : ''}
                 ${showAtribut ? navItem('atribut', '🎒', 'Atribut Sekolah') : ''}
                 ${showSeragam ? navItem('olahraga_batik', '👕', 'Olahraga & Batik') : ''}
-              `)}
+              `) : ''}
               ${hasKasMenu ? catBtn('kas', 'Kas & Operasional', `
                 ${showInsidental ? navItem('insidental_ppg', '📝', 'Insidental & PPG') : ''}
                 ${showDansos ? navItem('dansos', '🤝', 'Dana Sosial') : ''}

@@ -29,23 +29,6 @@
     }
   </style>
 </head>
-  <head>
-  <!-- ... tag lain milikmu ... -->
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#000000" />
-</head>
-<body>
-  <!-- ... konten html kamu ... -->
-
-  <script>
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
-    }
-  </script>
-</body>
-
 <body class="app-bg min-h-screen antialiased">
   <div id="app"></div>
   <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-3 rounded-xl font-semibold text-sm shadow-2xl transition-all no-print"></div>
@@ -85,7 +68,24 @@
           peraturan: '1. Setiap pembayaran wajib dicatat pada hari yang sama.\n2. Rekap bulanan dikirim paling lambat tanggal 28 setiap bulan.\n3. Seluruh transaksi menggunakan bukti yang sah.'
         }
       ],
-      users: [],
+      users: [
+        {
+          id: 'u_admin',
+          nama: 'Administrator',
+          nip: 'admin',
+          email: 'admin',
+          pass: 'admin123',
+          role: 'admin',
+          jabatan: 'Admin',
+          sekolahId: 'sch_1',
+          kelas: '-',
+          rombel: '-',
+          mapel: '',
+          tugas: 'all',
+          status: 'verified',
+          selfie: ''
+        }
+      ],
       siswa: [],
       barang: [],
       transaksi: [],
@@ -103,14 +103,17 @@
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return defaultDB();
-        return { ...defaultDB(), ...JSON.parse(raw) };
+        const parsed = { ...defaultDB(), ...JSON.parse(raw) };
+        if (!Array.isArray(parsed.users) || !parsed.users.length) {
+          parsed.users = defaultDB().users;
+        }
+        return parsed;
       } catch {
         return defaultDB();
       }
     };
     let db = loadDB();
 
-    // Inisialisasi Firebase secara aman (jika config sudah diisi)
     let fbAuth = null, fbDb = null, fbMod = null;
     const isFbConfigured = () => firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('TEMPEL_');
 
@@ -152,6 +155,7 @@
       notifOpen: false,
       cats: { utama: true, pembayaran: true, kas: true, laporan: true },
       filterKelas: 'Semua',
+      filterVerifSchool: '',
       posKelas: '1',
       posRombel: 'A',
       siswaIdx: 0,
@@ -169,8 +173,32 @@
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const parseNominal = (v) => Number(String(v ?? '').replace(/[^\d]/g, '')) || 0;
+    const fmtNominalInput = (el) => {
+      const num = parseNominal(el.value);
+      el.value = num ? num.toLocaleString('id-ID') : '';
+    };
     const todayStr = () => new Date().toISOString().slice(0, 10);
     const getSchool = (id) => db.schools.find(s => s.id === (id || db.activeSchoolId)) || db.schools[0];
+
+    const getKelasRombelList = () => {
+      const set = new Set();
+      db.users.filter(u => u.sekolahId === db.activeSchoolId && u.kelas && u.kelas !== '-').forEach(u => set.add(`${u.kelas}|${u.rombel || 'A'}`));
+      db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas).forEach(s => set.add(`${s.kelas}|${s.rombel || 'A'}`));
+      if (!set.size) ['1','2','3','4','5','6'].forEach(k => set.add(`${k}|A`));
+      return Array.from(set).sort().map(v => {
+        const [kelas, rombel] = v.split('|');
+        return { kelas, rombel, key: v, label: `Kelas ${kelas} ${rombel}` };
+      });
+    };
+
+    const getStatusBadge = (bayar, harga) => {
+      const b = Number(bayar || 0);
+      const h = Number(harga || 0);
+      if (b > h) return `<span class="text-sky-400 font-bold">Lebih (+${rp(b - h)})</span>`;
+      if (b < h) return `<span class="text-amber-400 font-bold">Kurang (-${rp(h - b)})</span>`;
+      return `<span class="text-emerald-400 font-bold">Lunas</span>`;
+    };
 
     const playBeep = () => {
       try {
@@ -215,6 +243,7 @@
       saveDB();
     };
 
+    window.fmtNominalInput = fmtNominalInput;
     window.getNotifs = () => {
       const list = Array.isArray(db.notifs) ? [...db.notifs] : [];
       if (new Date().getDate() >= 25) {
@@ -244,6 +273,33 @@
       render();
     };
 
+    window.kirimRekapKe = (posTitle, tujuan, totalNominal, jmlData) => {
+      const pengirim = state.user?.nama || 'Guru';
+      const sch = getSchool(state.user?.sekolahId);
+      const entry = {
+        id: 'ar_' + Date.now(),
+        tgl: todayStr(),
+        pos: posTitle,
+        tujuan,
+        pengirim,
+        sekolah: sch.nama,
+        sekolahId: sch.id,
+        totalNominal: Number(totalNominal || 0),
+        jmlData: Number(jmlData || 0)
+      };
+      if (!Array.isArray(db.arsip)) db.arsip = [];
+      db.arsip.unshift(entry);
+      pushNotif(`📨 Rekap ${posTitle} (${rp(totalNominal)}) dikirim oleh ${pengirim} ke ${tujuan}.`, 'arsip');
+      saveDB();
+      toast(`Rekap ${posTitle} berhasil dikirim ke ${tujuan} & disimpan ke Arsip!`);
+      render();
+    };
+
+    window.downloadPDF = (title) => {
+      toast(`Membuka dialog cetak PDF untuk ${title}...`);
+      setTimeout(() => window.print(), 250);
+    };
+
     window.toggleTheme = () => {
       saveLoginDraftFromDOM();
       saveRegDraftFromDOM();
@@ -268,17 +324,8 @@
       if (lpass) state.loginDraft.pass = lpass.value;
     };
 
-    window.toggleLoginPass = () => {
-      saveLoginDraftFromDOM();
-      state.showPass = !state.showPass;
-      render();
-    };
-
-    window.toggleRegPass = () => {
-      saveRegDraftFromDOM();
-      state.showPass = !state.showPass;
-      render();
-    };
+    window.toggleLoginPass = () => { saveLoginDraftFromDOM(); state.showPass = !state.showPass; render(); };
+    window.toggleRegPass = () => { saveRegDraftFromDOM(); state.showPass = !state.showPass; render(); };
 
     const saveRegDraftFromDOM = () => {
       const g = (id) => document.getElementById(id)?.value;
@@ -332,7 +379,6 @@
       const id = (state.loginDraft.id || '').trim();
       const pass = (state.loginDraft.pass || '').trim();
 
-      // Login via Firebase Auth jika aktif
       if (fbAuth && fbMod && id.includes('@')) {
         try {
           await fbMod.signInWithEmailAndPassword(fbAuth, id, pass);
@@ -357,7 +403,7 @@
         (String(x.email || '').trim().toLowerCase() === id.toLowerCase() || String(x.nip || '').trim().toLowerCase() === id.toLowerCase()) &&
         String(x.pass || '').trim() === pass
       );
-      if (!u) return toast('Email/NIP atau kata sandi salah! Pastikan firebaseConfig sudah ditempel.', 'err');
+      if (!u) return toast('Email/NIP atau kata sandi salah!', 'err');
       if (u.status === 'pending') return toast('Akun menunggu verifikasi Admin!', 'err');
       state.user = u;
       db.activeSchoolId = u.sekolahId || db.activeSchoolId;
@@ -400,7 +446,7 @@
         rombel: d.jabatan === 'Guru Kelas' ? d.rombel : '-',
         mapel: d.jabatan === 'Guru Mapel' ? d.mapel : '',
         tugas: d.tugas === 'manual' ? ('manual:' + (d.tugasManual || 'Tugas Tambahan')) : d.tugas,
-        status: 'pending',
+        status: 'verified',
         selfie: d.selfie
       };
       db.users.push(newUser);
@@ -409,7 +455,7 @@
       state.authTab = 'login';
       state.loginDraft = { id: newUser.email, pass: newUser.pass };
       state.regDraft = { nama:'', nip:'', email:'', pass:'', sekolahId: db.activeSchoolId, jabatan:'Guru Kelas', kelas:'1', rombel:'A', mapel:'Bahasa Inggris', tugas:'none', tugasManual:'', selfie:'' };
-      toast('Pendaftaran berhasil! Menunggu verifikasi Admin.');
+      toast('Pendaftaran berhasil! Akun langsung aktif & siap pakai.');
       render();
     };
 
@@ -658,17 +704,26 @@
     };
 
     const renderVerifikasiAkun = () => {
-      const list = db.users.filter(u => u.role !== 'admin');
+      const schFilter = state.filterVerifSchool || db.activeSchoolId;
+      const list = db.users.filter(u => u.role !== 'admin' && (schFilter === 'ALL' || u.sekolahId === schFilter));
       return `
         <div class="surface border rounded-2xl p-4">
-          <h2 class="text-lg font-extrabold text-cyan-400 mb-3">✅ Verifikasi Akun Guru & Staf</h2>
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h2 class="text-lg font-extrabold text-cyan-400">✅ Verifikasi Akun per Satpendik</h2>
+            <select onchange="state.filterVerifSchool=this.value;render()" class="inp px-3 py-1.5 rounded-xl text-xs">
+              <option value="ALL" ${schFilter==='ALL'?'selected':''}>Semua Satpendik</option>
+              ${db.schools.map(s=>`<option value="${s.id}" ${schFilter===s.id?'selected':''}>${esc(s.nama)}</option>`).join('')}
+            </select>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
-              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">Nama</th><th class="p-2">Jabatan</th><th class="p-2">Tugas</th><th class="p-2">Status</th><th class="p-2">Aksi</th></tr></thead>
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">Foto</th><th class="p-2">Nama</th><th class="p-2">Satpendik</th><th class="p-2">Jabatan</th><th class="p-2">Tugas</th><th class="p-2">Status</th><th class="p-2">Aksi</th></tr></thead>
               <tbody>
                 ${list.map(u => `
                   <tr class="border-b border-slate-800/60">
+                    <td class="p-2">${u.selfie ? `<img src="${u.selfie}" class="w-8 h-8 rounded-full object-cover border border-cyan-400/50" />` : `<div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-[10px]">👤</div>`}</td>
                     <td class="p-2 font-semibold">${esc(u.nama)}<div class="muted">${esc(u.email)}</div></td>
+                    <td class="p-2">${esc(getSchool(u.sekolahId).nama)}</td>
                     <td class="p-2">${esc(u.jabatan)} ${u.kelas!=='-'?`Kls ${u.kelas}${u.rombel}`:''} ${u.mapel?`(${esc(u.mapel)})`:''}</td>
                     <td class="p-2">${esc(u.tugas)}</td>
                     <td class="p-2">${u.status==='verified'?'<span class="px-2 py-0.5 rounded bg-emerald-600/30 text-emerald-300 font-bold">Aktif</span>':'<span class="px-2 py-0.5 rounded bg-amber-600/30 text-amber-300 font-bold">Pending</span>'}</td>
@@ -731,7 +786,8 @@
     };
 
     const renderDataSiswa = () => {
-      const list = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && (state.filterKelas === 'Semua' || s.kelas === state.filterKelas));
+      const list = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && (state.filterKelas === 'Semua' || `${s.kelas}|${s.rombel}` === state.filterKelas));
+      const krList = getKelasRombelList();
       return `
         <div class="space-y-4">
           <div class="surface border rounded-2xl p-4">
@@ -753,8 +809,8 @@
           <div class="surface border rounded-2xl p-4">
             <div class="flex justify-between items-center mb-3 no-print">
               <select onchange="state.filterKelas=this.value;render()" class="inp px-3 py-1.5 rounded-xl text-xs">
-                <option value="Semua">Semua Kelas</option>
-                ${['1','2','3','4','5','6'].map(k=>`<option value="${k}" ${state.filterKelas===k?'selected':''}>Kelas ${k}</option>`).join('')}
+                <option value="Semua">Semua Kelas & Rombel</option>
+                ${krList.map(kr=>`<option value="${kr.key}" ${state.filterKelas===kr.key?'selected':''}>${kr.label}</option>`).join('')}
               </select>
             </div>
             <div class="overflow-x-auto">
@@ -779,15 +835,15 @@
         id: 'b_' + Date.now(),
         pos,
         nama: document.getElementById('brNama').value.trim(),
-        harga: Number(document.getElementById('brHarga').value || 0),
+        harga: parseNominal(document.getElementById('brHarga').value),
         sekolahId: db.activeSchoolId
       });
       saveDB(); toast('Item barang ditambahkan.'); render();
     };
     window.saveBayarBarang = (e, pos) => {
       e.preventDefault();
-      const item = db.barang.find(b => b.id === document.getElementById('pbItem').value);
-      const bayar = Number(document.getElementById('pbBayar').value || 0);
+      const item = db.barang.find(b => b.id === document.getElementById('pbItem')?.value);
+      const bayar = parseNominal(document.getElementById('pbBayar').value);
       const nama = document.getElementById('pbNama').value;
       const trx = {
         id: 't_' + Date.now(),
@@ -815,9 +871,12 @@
       const items = db.barang.filter(b => b.pos === pos && b.sekolahId === db.activeSchoolId);
       if (!state.selectedItem && items.length) state.selectedItem = items[0].id;
       const selItem = items.find(i => i.id === state.selectedItem) || items[0];
-      const siswaKls = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas === state.posKelas);
+      const krList = getKelasRombelList();
+      const siswaKls = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas === state.posKelas && s.rombel === state.posRombel);
       const curSiswa = siswaKls[state.siswaIdx % (siswaKls.length || 1)] || { nama: '' };
       const trx = db.transaksi.filter(t => t.pos === pos && t.sekolahId === db.activeSchoolId);
+      const totalBayar = trx.reduce((a, b) => a + Number(b.bayar || 0), 0);
+      let saldoBuku = 0;
 
       return `
         <div class="space-y-4">
@@ -827,7 +886,9 @@
               <button onclick="state.subTab='input';render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.subTab==='input'?'bg-cyan-500 text-slate-950':'bg-slate-800 text-white'}">Input Data</button>
               <button onclick="state.subTab='bayar';render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.subTab==='bayar'?'bg-cyan-500 text-slate-950':'bg-slate-800 text-white'}">Pembayaran</button>
               <button onclick="state.subTab='rekap';render()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.subTab==='rekap'?'bg-cyan-500 text-slate-950':'bg-slate-800 text-white'}">Rekap Data</button>
-              <button onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak</button>
+              <button onclick="downloadPDF('${title}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak / PDF</button>
+              ${pos==='buku' ? `<button onclick="kirimRekapKe('${title}','Pemegang Tugas Buku',${totalBayar},${trx.length})" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold">📤 Kirim ke Pemegang Buku</button>` : ''}
+              <button onclick="kirimRekapKe('${title}','Admin',${totalBayar},${trx.length})" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold">📨 Kirim ke Admin & Arsip</button>
             </div>
           </div>
 
@@ -835,7 +896,7 @@
             <div class="surface border rounded-2xl p-4">
               <form onsubmit="addBarang(event,'${pos}')" class="grid sm:grid-cols-3 gap-2 mb-4">
                 <input id="brNama" required placeholder="Nama Item" class="inp px-3 py-2 rounded-xl text-sm" />
-                <input id="brHarga" type="number" required placeholder="Harga" class="inp px-3 py-2 rounded-xl text-sm" />
+                <input id="brHarga" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" required placeholder="Harga (mis. 50.000)" class="inp px-3 py-2 rounded-xl text-sm" />
                 <button class="py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">+ Tambah Item</button>
               </form>
               <ul class="space-y-1 text-xs">${items.map(i=>`<li class="flex justify-between p-2 rounded-lg bg-slate-900/40"><span>${esc(i.nama)}</span><b class="text-cyan-400">${rp(i.harga)}</b></li>`).join('')}</ul>
@@ -845,8 +906,8 @@
             <div class="surface border rounded-2xl p-4 no-print">
               <h3 class="font-bold text-sm mb-3">Input Pembayaran Siswa</h3>
               <form onsubmit="saveBayarBarang(event,'${pos}')" class="space-y-2.5">
-                <select onchange="state.posKelas=this.value;state.siswaIdx=0;render()" class="inp w-full px-3 py-2 rounded-xl text-sm">
-                  ${['1','2','3','4','5','6'].map(k=>`<option value="${k}" ${state.posKelas===k?'selected':''}>Kelas ${k}</option>`).join('')}
+                <select onchange="const [k,r]=this.value.split('|');state.posKelas=k;state.posRombel=r;state.siswaIdx=0;render()" class="inp w-full px-3 py-2 rounded-xl text-sm">
+                  ${krList.map(kr=>`<option value="${kr.key}" ${state.posKelas===kr.kelas&&state.posRombel===kr.rombel?'selected':''}>${kr.label}</option>`).join('')}
                 </select>
                 <div class="flex gap-2">
                   <input id="pbNama" value="${esc(curSiswa.nama)}" placeholder="Nama Siswa" class="inp flex-1 px-3 py-2 rounded-xl text-sm" />
@@ -857,8 +918,8 @@
                 <select id="pbItem" onchange="state.selectedItem=this.value;render()" class="inp w-full px-3 py-2 rounded-xl text-sm">
                   ${items.map(i=>`<option value="${i.id}" ${selItem&&selItem.id===i.id?'selected':''}>${esc(i.nama)}</option>`).join('')}
                 </select>
-                <input readonly value="${selItem?selItem.harga:0}" class="inp w-full px-3 py-2 rounded-xl text-sm opacity-80" />
-                <input id="pbBayar" type="number" required placeholder="Nominal Bayar" class="inp w-full px-3 py-2 rounded-xl text-sm" />
+                <input readonly value="${selItem?Number(selItem.harga).toLocaleString('id-ID'):0}" class="inp w-full px-3 py-2 rounded-xl text-sm opacity-80" />
+                <input id="pbBayar" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" required placeholder="Nominal Bayar (titik otomatis)" class="inp w-full px-3 py-2 rounded-xl text-sm" />
                 <button class="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">Simpan Pembayaran</button>
               </form>
             </div>` : ''}
@@ -870,12 +931,40 @@
                 ${trx.map((t, i) => `
                   <tr class="border-b border-slate-800/60">
                     <td class="p-2">${i+1}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2">${esc(t.item)}</td><td class="p-2">${rp(t.harga)}</td><td class="p-2 text-emerald-400 font-bold">${rp(t.bayar)}</td>
-                    <td class="p-2">${Number(t.bayar)>=Number(t.harga)?'<span class="text-emerald-400 font-bold">Lunas</span>':'<span class="text-amber-400 font-bold">Belum</span>'}</td>
+                    <td class="p-2">${getStatusBadge(t.bayar, t.harga)}</td>
                   </tr>`).join('')}
               </tbody>
+              <tfoot>
+                <tr class="bg-slate-900/60 font-extrabold text-cyan-400"><td colspan="6" class="p-2 text-right">TOTAL PENERIMAAN</td><td colspan="2" class="p-2">${rp(totalBayar)}</td></tr>
+              </tfoot>
             </table>
             ${ttdBlock()}
           </div>
+
+          ${pos === 'buku' ? `
+          <div class="surface border rounded-2xl p-4 overflow-x-auto">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h3 class="font-bold text-sm text-sky-400">📥 Hasil Rekap Buku Sekolah dari Semua Guru (Khusus Pemegang Tugas Buku)</h3>
+              <button onclick="downloadPDF('Rekap Buku Semua Guru')" class="px-3 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold no-print">🖨️ Cetak / PDF</button>
+            </div>
+            <table class="w-full text-xs text-left">
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Buku</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
+              <tbody>
+                ${trx.map((t, i) => {
+                  const masuk = Number(t.bayar || 0);
+                  const keluar = 0;
+                  saldoBuku += masuk - keluar;
+                  return `<tr class="border-b border-slate-800/60">
+                    <td class="p-2">${i+1}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2">${esc(t.item)}</td><td class="p-2 text-emerald-400">${rp(masuk)}</td><td class="p-2 text-rose-400">${rp(keluar)}</td><td class="p-2 font-bold">${rp(saldoBuku)}</td><td class="p-2">${getStatusBadge(t.bayar, t.harga)}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+              <tfoot>
+                <tr class="bg-slate-900/60 font-extrabold text-cyan-400"><td colspan="7" class="p-2 text-right">SALDO AKHIR BUKU</td><td colspan="2" class="p-2">${rp(saldoBuku)}</td></tr>
+              </tfoot>
+            </table>
+            ${ttdBlock()}
+          </div>` : ''}
         </div>`;
     };
 
@@ -883,28 +972,47 @@
       const olahraga = db.transaksi.filter(t => t.pos === 'olahraga' && t.sekolahId === db.activeSchoolId);
       const batik = db.transaksi.filter(t => t.pos === 'batik' && t.sekolahId === db.activeSchoolId);
       const items = db.barang.filter(b => b.pos === state.obJenis && b.sekolahId === db.activeSchoolId);
+      const krList = getKelasRombelList();
+      const siswaKls = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas === state.posKelas && s.rombel === state.posRombel);
+      const curSiswa = siswaKls[state.siswaIdx % (siswaKls.length || 1)] || { nama: '' };
+      const totOB = [...olahraga, ...batik].reduce((a, b) => a + Number(b.bayar || 0), 0);
+
       const renderTbl = (title, list) => `
         <div class="surface border rounded-2xl p-4 overflow-x-auto">
           <h3 class="font-bold text-sm text-cyan-400 mb-2">${title}</h3>
           <table class="w-full text-xs text-left">
-            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Nama</th><th class="p-2">Item</th><th class="p-2">Bayar</th></tr></thead>
-            <tbody>${list.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2">${esc(t.item)}</td><td class="p-2 text-emerald-400 font-bold">${rp(t.bayar)}</td></tr>`).join('')}</tbody>
+            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Item</th><th class="p-2">Bayar</th><th class="p-2">Status</th></tr></thead>
+            <tbody>${list.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2">${esc(t.item)}</td><td class="p-2 text-emerald-400 font-bold">${rp(t.bayar)}</td><td class="p-2">${getStatusBadge(t.bayar,t.harga)}</td></tr>`).join('')}</tbody>
           </table>
         </div>`;
+
       return `
         <div class="space-y-4">
           <div class="surface border rounded-2xl p-4 no-print">
-            <h2 class="text-lg font-extrabold text-cyan-400 mb-3">👕 Olahraga & Batik (2 Tabel Terpisah)</h2>
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h2 class="text-lg font-extrabold text-cyan-400">👕 Olahraga & Batik (2 Tabel Terpisah)</h2>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="downloadPDF('Olahraga & Batik')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak / PDF</button>
+                <button onclick="kirimRekapKe('Olahraga & Batik','Admin',${totOB},${olahraga.length+batik.length})" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold">📨 Kirim ke Admin & Arsip</button>
+              </div>
+            </div>
             <form onsubmit="saveBayarBarang(event, state.obJenis)" class="grid sm:grid-cols-3 gap-2">
               <select onchange="state.obJenis=this.value;render()" class="inp px-3 py-2 rounded-xl text-sm">
                 <option value="olahraga" ${state.obJenis==='olahraga'?'selected':''}>Baju Olahraga</option>
                 <option value="batik" ${state.obJenis==='batik'?'selected':''}>Baju Batik</option>
               </select>
-              <input id="pbNama" required placeholder="Nama Siswa" class="inp px-3 py-2 rounded-xl text-sm" />
+              <select onchange="const [k,r]=this.value.split('|');state.posKelas=k;state.posRombel=r;state.siswaIdx=0;render()" class="inp px-3 py-2 rounded-xl text-sm">
+                ${krList.map(kr=>`<option value="${kr.key}" ${state.posKelas===kr.kelas&&state.posRombel===kr.rombel?'selected':''}>${kr.label}</option>`).join('')}
+              </select>
+              <div class="flex gap-1.5">
+                <input id="pbNama" required value="${esc(curSiswa.nama)}" placeholder="Nama Siswa" class="inp flex-1 px-3 py-2 rounded-xl text-sm" />
+                <button type="button" onclick="spinSiswa(-1,${siswaKls.length})" class="px-2.5 rounded-xl bg-slate-700 text-white font-bold">▲</button>
+                <button type="button" onclick="spinSiswa(1,${siswaKls.length})" class="px-2.5 rounded-xl bg-slate-700 text-white font-bold">▼</button>
+              </div>
               <select id="pbItem" class="inp px-3 py-2 rounded-xl text-sm">${items.map(i=>`<option value="${i.id}">${esc(i.nama)} (${rp(i.harga)})</option>`).join('')}</select>
               <input id="pbTgl" type="date" value="${todayStr()}" class="inp px-3 py-2 rounded-xl text-sm" />
-              <input id="pbBayar" type="number" required placeholder="Nominal Bayar" class="inp px-3 py-2 rounded-xl text-sm" />
-              <button class="py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">Simpan Pembayaran</button>
+              <input id="pbBayar" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" required placeholder="Nominal Bayar (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
+              <button class="sm:col-span-3 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">Simpan Pembayaran</button>
             </form>
           </div>
           <div class="grid md:grid-cols-2 gap-4">
@@ -918,39 +1026,107 @@
     window.addTabungan = (e) => {
       e.preventDefault();
       const nama = document.getElementById('tbNama').value.trim();
-      const setor = Number(document.getElementById('tbSetor').value || 0);
-      const tarik = Number(document.getElementById('tbTarik').value || 0);
-      db.tabungan.push({ id:'tb_'+Date.now(), tgl: todayStr(), kelas: state.posKelas, rombel: state.posRombel, nama, setor, tarik, ket: document.getElementById('tbKet').value.trim(), sekolahId: db.activeSchoolId });
+      const setor = parseNominal(document.getElementById('tbSetor').value);
+      const tarik = parseNominal(document.getElementById('tbTarik').value);
+      db.tabungan.push({
+        id:'tb_'+Date.now(),
+        tgl: todayStr(),
+        kelas: state.posKelas,
+        rombel: state.posRombel,
+        nama,
+        guru: state.user?.nama || 'Guru',
+        setor,
+        tarik,
+        ket: document.getElementById('tbKet').value.trim(),
+        sekolahId: db.activeSchoolId
+      });
       pushNotif(`💰 Tabungan ${nama}: +${rp(setor)} / -${rp(tarik)}`, 'tabungan');
       saveDB(); toast('Mutasi tabungan tersimpan.'); render();
     };
-    const renderTabungan = () => `
-      <div class="space-y-4">
-        <div class="surface border rounded-2xl p-4 no-print">
-          <h2 class="text-lg font-extrabold text-cyan-400 mb-3">💰 Tabungan Siswa</h2>
-          <form onsubmit="addTabungan(event)" class="grid sm:grid-cols-4 gap-2">
-            <input id="tbNama" required placeholder="Nama Siswa" class="inp px-3 py-2 rounded-xl text-sm" />
-            <input id="tbSetor" type="number" placeholder="Setor" class="inp px-3 py-2 rounded-xl text-sm" />
-            <input id="tbTarik" type="number" placeholder="Tarik" class="inp px-3 py-2 rounded-xl text-sm" />
-            <input id="tbKet" placeholder="Keterangan" class="inp px-3 py-2 rounded-xl text-sm" />
-            <button class="sm:col-span-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">+ Simpan Mutasi</button>
-          </form>
-        </div>
-        <div class="surface border rounded-2xl p-4 overflow-x-auto">
-          <table class="w-full text-xs text-left">
-            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Nama</th><th class="p-2">Setor</th><th class="p-2">Tarik</th><th class="p-2">Ket</th></tr></thead>
-            <tbody>${db.tabungan.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2 text-emerald-400">${rp(t.setor)}</td><td class="p-2 text-rose-400">${rp(t.tarik)}</td><td class="p-2">${esc(t.ket)}</td></tr>`).join('')}</tbody>
-          </table>
-          ${ttdBlock()}
-        </div>
-      </div>`;
+    const renderTabungan = () => {
+      const krList = getKelasRombelList();
+      const siswaKls = db.siswa.filter(s => s.sekolahId === db.activeSchoolId && s.kelas === state.posKelas && s.rombel === state.posRombel);
+      const curSiswa = siswaKls[state.siswaIdx % (siswaKls.length || 1)] || { nama: '' };
+      const list = db.tabungan.filter(t => t.sekolahId === db.activeSchoolId);
+      const totalSaldo = list.reduce((a, b) => a + Number(b.setor || 0) - Number(b.tarik || 0), 0);
+      let saldoTab = 0;
+
+      return `
+        <div class="space-y-4">
+          <div class="surface border rounded-2xl p-4 no-print">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h2 class="text-lg font-extrabold text-cyan-400">💰 Tabungan Siswa</h2>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="downloadPDF('Tabungan Siswa')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak / PDF</button>
+                <button onclick="kirimRekapKe('Tabungan Siswa','Pemegang Tugas Tabungan',${totalSaldo},${list.length})" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold">📤 Kirim ke Pemegang Tabungan</button>
+                <button onclick="kirimRekapKe('Tabungan Siswa','Admin',${totalSaldo},${list.length})" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold">📨 Kirim ke Admin & Arsip</button>
+              </div>
+            </div>
+            <form onsubmit="addTabungan(event)" class="grid sm:grid-cols-4 gap-2">
+              <select onchange="const [k,r]=this.value.split('|');state.posKelas=k;state.posRombel=r;state.siswaIdx=0;render()" class="inp px-3 py-2 rounded-xl text-sm">
+                ${krList.map(kr=>`<option value="${kr.key}" ${state.posKelas===kr.kelas&&state.posRombel===kr.rombel?'selected':''}>${kr.label}</option>`).join('')}
+              </select>
+              <div class="flex gap-1.5 sm:col-span-3">
+                <input id="tbNama" required value="${esc(curSiswa.nama)}" placeholder="Nama Siswa" class="inp flex-1 px-3 py-2 rounded-xl text-sm" />
+                <button type="button" onclick="spinSiswa(-1,${siswaKls.length})" class="px-3 rounded-xl bg-slate-700 text-white font-bold">▲</button>
+                <button type="button" onclick="spinSiswa(1,${siswaKls.length})" class="px-3 rounded-xl bg-slate-700 text-white font-bold">▼</button>
+              </div>
+              <input id="tbSetor" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" placeholder="Setor (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
+              <input id="tbTarik" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" placeholder="Tarik (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
+              <input id="tbKet" placeholder="Keterangan" class="inp sm:col-span-2 px-3 py-2 rounded-xl text-sm" />
+              <button class="sm:col-span-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">+ Simpan Mutasi</button>
+            </form>
+          </div>
+          <div class="surface border rounded-2xl p-4 overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Setor</th><th class="p-2">Tarik</th><th class="p-2">Ket</th></tr></thead>
+              <tbody>${list.map((t,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 font-semibold">${esc(t.nama)}</td><td class="p-2 text-emerald-400">${rp(t.setor)}</td><td class="p-2 text-rose-400">${rp(t.tarik)}</td><td class="p-2">${esc(t.ket)}</td></tr>`).join('')}</tbody>
+              <tfoot><tr class="bg-slate-900/60 font-extrabold text-amber-400"><td colspan="4" class="p-2 text-right">SALDO TABUNGAN</td><td colspan="3" class="p-2">${rp(totalSaldo)}</td></tr></tfoot>
+            </table>
+            ${ttdBlock()}
+          </div>
+          <div class="surface border rounded-2xl p-4 overflow-x-auto">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h3 class="font-bold text-sm text-sky-400">📥 Hasil Rekap Tabungan dari Semua Guru (Khusus Pemegang Tugas Tabungan)</h3>
+              <button onclick="downloadPDF('Rekap Tabungan Semua Guru')" class="px-3 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold no-print">🖨️ Cetak / PDF</button>
+            </div>
+            <table class="w-full text-xs text-left">
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Nama Guru</th><th class="p-2">Kelas</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
+              <tbody>
+                ${list.map((t, i) => {
+                  const masuk = Number(t.setor || 0);
+                  const keluar = Number(t.tarik || 0);
+                  saldoTab += masuk - keluar;
+                  return `<tr class="border-b border-slate-800/60">
+                    <td class="p-2">${i+1}</td><td class="p-2">${esc(t.tgl)}</td><td class="p-2 font-semibold">${esc(t.guru || state.user?.nama || 'Guru')}</td><td class="p-2">${esc(t.kelas)}${esc(t.rombel)}</td><td class="p-2 text-emerald-400">${rp(masuk)}</td><td class="p-2 text-rose-400">${rp(keluar)}</td><td class="p-2 font-bold">${rp(saldoTab)}</td><td class="p-2">${esc(t.ket)}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+              <tfoot>
+                <tr class="bg-slate-900/60 font-extrabold text-amber-400"><td colspan="6" class="p-2 text-right">SALDO AKHIR TABUNGAN</td><td colspan="2" class="p-2">${rp(saldoTab)}</td></tr>
+              </tfoot>
+            </table>
+            ${ttdBlock()}
+          </div>
+        </div>`;
+    };
 
     window.addKas = (e, key) => {
       e.preventDefault();
       const uraian = document.getElementById('kUraian').value.trim();
-      const masuk = Number(document.getElementById('kMasuk').value || 0);
-      const keluar = Number(document.getElementById('kKeluar').value || 0);
-      db[key].push({ id: key+'_'+Date.now(), tgl: todayStr(), uraian, masuk, keluar, ket: document.getElementById('kKet').value.trim(), sekolahId: db.activeSchoolId });
+      const masuk = parseNominal(document.getElementById('kMasuk').value);
+      const keluar = parseNominal(document.getElementById('kKeluar').value);
+      const kelasEl = document.getElementById('kKelas');
+      db[key].push({
+        id: key+'_'+Date.now(),
+        tgl: todayStr(),
+        kelas: kelasEl ? kelasEl.value : '',
+        uraian,
+        masuk,
+        keluar,
+        ket: document.getElementById('kKet').value.trim(),
+        sekolahId: db.activeSchoolId
+      });
       pushNotif(`📝 Kas ${key}: ${uraian}`, key === 'kasInsidental' ? 'insidental_ppg' : key);
       saveDB(); toast('Data kas disimpan.'); render();
     };
@@ -961,7 +1137,7 @@
     };
     window.editPPGNominal = (uid, val) => {
       if (!db.ppgData[uid]) db.ppgData[uid] = { nominal: db.ppgDefaultNominal, bulan: Array(12).fill(false) };
-      db.ppgData[uid].nominal = Number(val || 0);
+      db.ppgData[uid].nominal = parseNominal(val);
       saveDB(); render();
     };
 
@@ -979,11 +1155,17 @@
       return `
         <div class="space-y-4">
           <div class="surface border rounded-2xl p-4 no-print">
-            <h2 class="text-lg font-extrabold text-cyan-400 mb-3">📝 Kas Insidental</h2>
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h2 class="text-lg font-extrabold text-cyan-400">📝 Kas Insidental & PPG</h2>
+              <div class="flex gap-2">
+                <button onclick="downloadPDF('Insidental & PPG')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak / PDF</button>
+                <button onclick="kirimRekapKe('Insidental & PPG','Admin',0,${db.kasInsidental.length})" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold">📨 Kirim ke Admin & Arsip</button>
+              </div>
+            </div>
             <form onsubmit="addKas(event,'kasInsidental')" class="grid sm:grid-cols-4 gap-2">
               <input id="kUraian" required placeholder="Uraian" class="inp px-3 py-2 rounded-xl text-sm" />
-              <input id="kMasuk" type="number" placeholder="Masuk" class="inp px-3 py-2 rounded-xl text-sm" />
-              <input id="kKeluar" type="number" placeholder="Keluar" class="inp px-3 py-2 rounded-xl text-sm" />
+              <input id="kMasuk" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" placeholder="Masuk (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
+              <input id="kKeluar" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" placeholder="Keluar (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
               <input id="kKet" placeholder="Ket" class="inp px-3 py-2 rounded-xl text-sm" />
               <button class="sm:col-span-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">+ Simpan Kas Insidental</button>
             </form>
@@ -1007,7 +1189,7 @@
                   grandTotal += jml;
                   return `<tr class="border-b border-slate-800/60">
                     <td class="p-2 font-semibold">${esc(u.nama)}<div class="text-[10px] muted">${esc(u.jabatan)} ${u.kelas!=='-'?`Kls ${u.kelas}${u.rombel}`:''}</div></td>
-                    <td class="p-2"><input type="number" value="${p.nominal}" onchange="editPPGNominal('${u.id}',this.value)" class="inp w-24 px-2 py-1 rounded text-xs" /></td>
+                    <td class="p-2"><input type="text" inputmode="numeric" value="${Number(p.nominal).toLocaleString('id-ID')}" onchange="editPPGNominal('${u.id}',this.value)" class="inp w-24 px-2 py-1 rounded text-xs" /></td>
                     ${p.bulan.map((chk,idx)=>`<td class="p-1 text-center"><input type="checkbox" ${chk?'checked':''} onchange="togglePPG('${u.id}',${idx})" class="w-4 h-4 accent-emerald-500" /></td>`).join('')}
                     <td class="p-2 text-emerald-400 font-bold">${rp(jml)}</td>
                   </tr>`;
@@ -1025,23 +1207,33 @@
 
     const renderKasSimple = (key, title) => {
       let saldo = 0;
-      const list = db[key] || [];
+      const list = (db[key] || []).filter(x => x.sekolahId === db.activeSchoolId);
+      const krList = getKelasRombelList();
+      const totalSaldo = list.reduce((a, x) => a + Number(x.masuk || 0) - Number(x.keluar || 0), 0);
+
       return `
         <div class="space-y-4">
           <div class="surface border rounded-2xl p-4 no-print">
-            <h2 class="text-lg font-extrabold text-cyan-400 mb-3">${title}</h2>
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h2 class="text-lg font-extrabold text-cyan-400">${title}</h2>
+              <div class="flex gap-2">
+                <button onclick="downloadPDF('${title}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak / PDF</button>
+                <button onclick="kirimRekapKe('${title}','Admin',${totalSaldo},${list.length})" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold">📨 Kirim ke Admin & Arsip</button>
+              </div>
+            </div>
             <form onsubmit="addKas(event,'${key}')" class="grid sm:grid-cols-4 gap-2">
+              ${key==='dansos' ? `<select id="kKelas" class="inp px-3 py-2 rounded-xl text-sm">${krList.map(kr=>`<option value="${kr.label}">${kr.label}</option>`).join('')}</select>` : ''}
               <input id="kUraian" required placeholder="Uraian" class="inp px-3 py-2 rounded-xl text-sm" />
-              <input id="kMasuk" type="number" placeholder="Masuk" class="inp px-3 py-2 rounded-xl text-sm" />
-              <input id="kKeluar" type="number" placeholder="Keluar" class="inp px-3 py-2 rounded-xl text-sm" />
+              <input id="kMasuk" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" placeholder="Masuk (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
+              <input id="kKeluar" type="text" inputmode="numeric" oninput="fmtNominalInput(this)" placeholder="Keluar (titik otomatis)" class="inp px-3 py-2 rounded-xl text-sm" />
               <input id="kKet" placeholder="Ket" class="inp px-3 py-2 rounded-xl text-sm" />
               <button class="sm:col-span-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm">+ Simpan Data</button>
             </form>
           </div>
           <div class="surface border rounded-2xl p-4 overflow-x-auto">
             <table class="w-full text-xs text-left">
-              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Uraian</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
-              <tbody>${list.map((x,i)=>{ saldo += Number(x.masuk||0)-Number(x.keluar||0); return `<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(x.tgl)}</td><td class="p-2">${esc(x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td></tr>`; }).join('')}</tbody>
+              <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th>${key==='dansos'?'<th class="p-2">Kelas</th>':''}<th class="p-2">Uraian</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th></tr></thead>
+              <tbody>${list.map((x,i)=>{ saldo += Number(x.masuk||0)-Number(x.keluar||0); return `<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(x.tgl)}</td>${key==='dansos'?`<td class="p-2">${esc(x.kelas||'-')}</td>`:''}<td class="p-2">${esc(x.uraian)}</td><td class="p-2 text-emerald-400">${rp(x.masuk)}</td><td class="p-2 text-rose-400">${rp(x.keluar)}</td><td class="p-2 font-bold">${rp(saldo)}</td><td class="p-2">${esc(x.ket)}</td></tr>`; }).join('')}</tbody>
             </table>
             ${ttdBlock()}
           </div>
@@ -1050,8 +1242,19 @@
 
     const renderArsip = () => `
       <div class="surface border rounded-2xl p-4">
-        <h2 class="text-lg font-extrabold text-cyan-400 mb-3">📁 Arsip Laporan</h2>
-        <p class="text-xs muted">Seluruh rekap bulanan yang dikirim oleh pengelola pos akan tersimpan di sini.</p>
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="text-lg font-extrabold text-cyan-400">📁 Arsip Laporan</h2>
+          <button onclick="downloadPDF('Arsip Laporan')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold no-print">🖨️ Cetak / PDF</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead><tr class="border-b border-slate-700/60 text-cyan-400"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Pos</th><th class="p-2">Pengirim</th><th class="p-2">Tujuan</th><th class="p-2">Jml Data</th><th class="p-2">Total</th></tr></thead>
+            <tbody>
+              ${(db.arsip || []).map((a,i)=>`<tr class="border-b border-slate-800/60"><td class="p-2">${i+1}</td><td class="p-2">${esc(a.tgl)}</td><td class="p-2 font-semibold">${esc(a.pos)}</td><td class="p-2">${esc(a.pengirim)}</td><td class="p-2">${esc(a.tujuan)}</td><td class="p-2">${a.jmlData}</td><td class="p-2 text-emerald-400 font-bold">${rp(a.totalNominal)}</td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${ttdBlock()}
       </div>`;
 
     const navItem = (id, icon, label) => `
@@ -1123,6 +1326,13 @@
                 </div>
                 <button onclick="toggleSidebar()" class="lg:hidden text-lg">✕</button>
               </div>
+              <div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/50 border border-slate-700/50 mb-4">
+                ${u.selfie ? `<img src="${u.selfie}" alt="Foto Profil" class="w-10 h-10 rounded-full object-cover border-2 border-cyan-400 shrink-0" />` : `<div class="w-10 h-10 rounded-full bg-slate-800 border border-cyan-500/40 flex items-center justify-center text-base shrink-0">👤</div>`}
+                <div class="min-w-0">
+                  <div class="text-xs font-bold truncate">${esc(u.nama)}</div>
+                  <div class="text-[10px] text-cyan-400 truncate">${esc(u.jabatan)}</div>
+                </div>
+              </div>
               ${catBtn('utama', 'Menu Utama', `
                 ${navItem('dashboard', '📊', 'Dashboard')}
                 ${isAdmin ? navItem('pengaturan_sekolah', '⚙️', 'Pengaturan Sekolah') : ''}
@@ -1149,7 +1359,10 @@
           <div class="flex-1 flex flex-col min-w-0">
             <header class="surface border-b px-4 py-3 flex justify-between items-center sticky top-0 z-20 no-print">
               <button onclick="toggleSidebar()" class="lg:hidden px-3 py-1.5 rounded-xl border border-slate-700 text-sm font-bold">☰ Menu</button>
-              <div class="hidden lg:block font-bold text-sm muted">${esc(u.nama)} • <span class="text-cyan-400">${esc(u.jabatan)}</span></div>
+              <div class="hidden lg:flex items-center gap-2 font-bold text-sm muted">
+                ${u.selfie ? `<img src="${u.selfie}" class="w-7 h-7 rounded-full object-cover border border-cyan-400" />` : ''}
+                <span>${esc(u.nama)} • <span class="text-cyan-400">${esc(u.jabatan)}</span></span>
+              </div>
               <div class="flex items-center gap-2 relative">
                 <button onclick="toggleTheme()" class="p-2 rounded-xl border border-slate-700 text-sm">${document.documentElement.classList.contains('dark') ? '☀️' : '🌙'}</button>
                 <button onclick="toggleNotif()" class="p-2 rounded-xl border border-slate-700 text-sm relative">

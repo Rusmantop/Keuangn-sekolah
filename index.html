@@ -170,6 +170,26 @@
       const rp = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
       const parseNum = (v) => Number(String(v ?? "").replace(/[^\d-]/g, "") || 0);
 
+      const defaultUsers = () => ([
+        {
+          id: "u_admin",
+          nama: "Manto Nababan",
+          nip: "199205242022211006",
+          email: "nababanmanto46@gmail.com",
+          pass: "Kecipir01",
+          sekolahId: "sch_1",
+          jabatan: "Admin",
+          kelas: "-",
+          rombel: "-",
+          mapel: "",
+          tugas: ["buku", "tabungan", "atribut", "olahraga", "batik", "insidental", "ppg", "dansos", "bos"],
+          tugasManual: "",
+          manualMode: "siswa",
+          status: "verified",
+          selfie: ""
+        }
+      ]);
+
       const defaultDB = () => ({
         activeSchoolId: "sch_1",
         logoCustom: "",
@@ -183,25 +203,7 @@
             peraturan: "Catat setiap pembayaran secara akurat, periksa selisih lebih/kurang, dan kirim rekap ke Admin setiap akhir bulan."
           }
         ],
-        users: [
-          {
-            id: "nababanmanto46@gmail.com",
-            nama: "Administrator Sekolah",
-            nip: "199205242022211006",
-            email: "nababanmanto46@gmail.com",
-            pass: "Kecipir01",
-            sekolahId: "sch_1",
-            jabatan: "Admin",
-            kelas: "-",
-            rombel: "-",
-            mapel: "",
-            tugas: ["buku", "tabungan", "atribut", "olahraga", "batik", "insidental", "ppg", "dansos", "bos"],
-            tugasManual: "",
-            manualMode: "siswa",
-            status: "verified",
-            selfie: ""
-          }
-        ],
+        users: defaultUsers(),
         siswa: [],
         barang: [],
         transaksi: [],
@@ -226,14 +228,26 @@
         ]
       });
 
+      const ensureDefaultUsers = (users) => {
+        const list = Array.isArray(users) ? users.filter(u => String(u.email || "").toLowerCase() !== "admin") : [];
+        defaultUsers().forEach((du) => {
+          const idx = list.findIndex(u => String(u.email || "").toLowerCase() === du.email.toLowerCase());
+          if (idx === -1) {
+            list.unshift(du);
+          } else {
+            list[idx] = { ...list[idx], jabatan: "Admin", pass: du.pass, status: "verified" };
+          }
+        });
+        return list;
+      };
+
       const loadDB = () => {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return defaultDB();
           const parsed = JSON.parse(raw);
           const base = defaultDB();
-          const users = Array.isArray(parsed.users) && parsed.users.length ? parsed.users : base.users;
-          if (!users.some(u => u.email === "admin")) users.unshift(base.users[0]);
+          const users = ensureDefaultUsers(parsed.users);
           return {
             ...base,
             ...parsed,
@@ -262,7 +276,7 @@
         try {
           if (!cloudData || typeof cloudData !== "object") return;
           Object.assign(db, cloudData);
-          if (Array.isArray(cloudData.users) && cloudData.users.length) db.users = cloudData.users;
+          db.users = ensureDefaultUsers(cloudData.users || db.users);
           if (Array.isArray(cloudData.schools) && cloudData.schools.length) db.schools = cloudData.schools;
           if (state.user) {
             const refreshed = db.users.find(u => u.id === state.user.id);
@@ -296,7 +310,7 @@
         cameraFacing: "user",
         cameraError: "",
         cameraStatus: "",
-        loginDraft: { id: "admin", pass: "admin123" },
+        loginDraft: { id: "", pass: "" },
         regDraft: {
           nama: "",
           nip: "",
@@ -665,7 +679,7 @@
           String(u.pass) === String(pass)
         );
         if (!found) {
-          toast("Akun atau password salah! (Default: admin / admin123)");
+          toast("Akun atau password salah! Silakan periksa kembali email dan sandi Anda.");
           return;
         }
         state.user = found;
@@ -774,9 +788,9 @@
 
               ${state.authTab === "login" ? `
                 <form id="loginForm" class="space-y-3">
-                  <input id="loginId" value="${esc(state.loginDraft.id)}" placeholder="Email / Username (admin)" class="inp w-full px-3.5 py-2.5 rounded-xl text-sm" required />
+                  <input id="loginId" value="${esc(state.loginDraft.id)}" placeholder="Email / Username" class="inp w-full px-3.5 py-2.5 rounded-xl text-sm" required />
                   <div class="relative">
-                    <input id="loginPass" type="${state.showPass?'text':'password'}" value="${esc(state.loginDraft.pass)}" placeholder="Password (admin123)" class="inp w-full px-3.5 py-2.5 pr-11 rounded-xl text-sm" required />
+                    <input id="loginPass" type="${state.showPass?'text':'password'}" value="${esc(state.loginDraft.pass)}" placeholder="Password" class="inp w-full px-3.5 py-2.5 pr-11 rounded-xl text-sm" required />
                     <button type="button" id="togglePassBtn" class="absolute right-3 top-2.5 text-sm">${state.showPass?'🙈':'👁️'}</button>
                   </div>
                   <button type="submit" id="loginSubmit" class="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-sm shadow-lg">Masuk Aplikasi</button>

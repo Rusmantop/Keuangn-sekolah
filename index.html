@@ -449,7 +449,16 @@
         const list = [...db.notifs];
         const d = new Date();
         const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-        if (lastDay - d.getDate() <= 3) {
+        if (d.getDate() === 28) {
+          list.unshift({
+            id: "notif_tgl_28",
+            tipe: "warning",
+            judul: "⏰ Peringatan Tanggal 28",
+            pesan: "Hari ini tanggal 28. Segera kirim rekap pembayaran & tugas ke Admin.",
+            tgl: todayStr(),
+            read: false
+          });
+        } else if (lastDay - d.getDate() <= 3) {
           list.unshift({
             id: "notif_akhir_bulan",
             tipe: "warning",
@@ -1137,7 +1146,166 @@
       };
 
       const renderDashboard = () => {
-        const trx = filterByBulan(db.transaksi.filter(t => t.sekolahId === db.activeSchoolId));
+        const trxAll = filterByBulan(db.transaksi.filter(t => t.sekolahId === db.activeSchoolId));
+        const isAdmin = state.user?.jabatan === "Admin";
+        const isTgl28 = new Date().getDate() === 28;
+
+        if (!isAdmin) {
+          const u = state.user || {};
+          const isGK = u.jabatan === "Guru Kelas";
+          const siswaScope = db.siswa.filter(s => {
+            if (s.sekolahId !== db.activeSchoolId) return false;
+            if (isGK && u.kelas && u.kelas !== "-") {
+              if (String(s.kelas) !== String(u.kelas)) return false;
+              if (u.rombel && u.rombel !== "-" && String(s.rombel) !== String(u.rombel)) return false;
+            }
+            return true;
+          });
+
+          const tugasArr = Array.isArray(u.tugas) ? u.tugas : (u.tugas && u.tugas !== "none" ? [u.tugas] : []);
+          const posMeta = [
+            { key: "buku", label: "Buku Sekolah", icon: "📘", page: "buku", neon: "neon-cyan" },
+            { key: "atribut", label: "Atribut Sekolah", icon: "🎒", page: "atribut", neon: "neon-violet" },
+            { key: "olahraga", label: "Baju Olahraga", icon: "🏃", page: "olahraga", neon: "neon-emerald" },
+            { key: "batik", label: "Baju Batik", icon: "👕", page: "batik", neon: "neon-amber" },
+            { key: "komite", label: "Komite Sekolah", icon: "🏫", page: "komite", neon: "neon-cyan" }
+          ];
+
+          const activePosKeys = new Set(posMeta.filter(p => tugasArr.includes(p.key)).map(p => p.key));
+          if (isGK || u.jabatan === "Guru Mapel") activePosKeys.add("buku");
+          if (activePosKeys.size === 0) posMeta.forEach(p => activePosKeys.add(p.key));
+
+          const paidNames = new Set();
+          let totalProfit = 0;
+          let totalLunasTrx = 0;
+          let totalBelumTrx = 0;
+
+          const posStats = posMeta
+            .filter(p => activePosKeys.has(p.key))
+            .map(p => {
+              const rows = trxAll.filter(t => t.pos === p.key);
+              let lunas = 0;
+              let belum = 0;
+              let profit = 0;
+              rows.forEach(t => {
+                const bayar = Number(t.bayar || 0);
+                const harga = Number(t.harga || 0);
+                profit += bayar;
+                if (bayar >= harga && harga > 0) {
+                  lunas++;
+                  if (t.nama) paidNames.add(String(t.nama).trim().toLowerCase());
+                } else {
+                  belum++;
+                }
+              });
+              totalProfit += profit;
+              totalLunasTrx += lunas;
+              totalBelumTrx += belum;
+              return { ...p, lunas, belum, profit };
+            });
+
+          const totalSiswa = siswaScope.length;
+          const siswaLunas = siswaScope.filter(s => paidNames.has(String(s.nama || "").trim().toLowerCase())).length;
+          const siswaBelum = Math.max(0, totalSiswa - siswaLunas);
+
+          const tugasCards = [
+            ...tugasArr.map(tId => {
+              const found = TUGAS_LIST.find(t => t.id === tId);
+              const label = found ? found.label.replace(/^Pemegang Tugas\s+/i, "") : tId;
+              const rows = trxAll.filter(t => t.pos === tId);
+              const lunas = rows.filter(t => Number(t.bayar || 0) >= Number(t.harga || 0) && Number(t.harga || 0) > 0).length;
+              const belum = Math.max(0, rows.length - lunas);
+              return { label, lunas, belum, page: posMeta.some(p => p.key === tId) ? tId : "dashboard" };
+            }),
+            ...(u.tugasManual ? [{
+              label: u.tugasManual,
+              lunas: trxAll.filter(t => t.pos === "manual_" + u.tugasManual.toLowerCase().replace(/[^a-z0-9]+/g, "_") && Number(t.bayar || 0) >= Number(t.harga || 0)).length,
+              belum: 0,
+              page: "tugas_manual"
+            }] : [])
+          ];
+
+          return `
+            <div class="space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <h2 class="text-lg font-black text-cyan-300">Dashboard ${esc(u.jabatan || "Pengguna")} (${periodeLabel()})</h2>
+                  <p class="text-xs text-slate-400">Ringkasan siswa, keuntungan pembayaran, dan tugas dipegang</p>
+                </div>
+                ${bulanFilterBar()}
+              </div>
+
+              ${isTgl28 ? `
+                <div class="surface border neon-amber rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-2">
+                    <span class="text-base">⏰</span>
+                    <div>
+                      <p class="font-extrabold text-amber-300">Peringatan Tanggal 28</p>
+                      <p class="text-slate-200">Segera kirim rekap pembayaran & tugas Anda ke Admin hari ini.</p>
+                    </div>
+                  </div>
+                  <button type="button" id="btnReminderKirimAdm" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black">Kirim ke Admin</button>
+                </div>` : ""}
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="surface border neon-cyan rounded-2xl p-4">
+                  <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Jumlah Siswa</p>
+                  <p class="text-2xl font-black text-white mt-1">${totalSiswa}</p>
+                  <div class="mt-2 flex gap-3 text-xs font-bold">
+                    <span class="text-emerald-400">Lunas: ${siswaLunas}</span>
+                    <span class="text-rose-400">Belum: ${siswaBelum}</span>
+                  </div>
+                </div>
+                <div class="surface border neon-emerald rounded-2xl p-4">
+                  <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Status Pembayaran</p>
+                  <p class="text-2xl font-black text-emerald-400 mt-1">${totalLunasTrx} Lunas</p>
+                  <p class="text-xs text-rose-400 font-bold mt-2">Belum Lunas: ${totalBelumTrx} transaksi</p>
+                </div>
+                <div class="surface border neon-violet rounded-2xl p-4">
+                  <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Total Keuntungan</p>
+                  <p class="text-2xl font-black text-cyan-300 mt-1">${rp(totalProfit)}</p>
+                  <p class="text-[11px] text-slate-400 mt-2">Akumulasi pos aktif (${periodeLabel()})</p>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-cyan-300">Keuntungan Tiap Pembayaran</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  ${posStats.map(p => `
+                    <button type="button" data-page="${p.page}" class="nav-go surface border ${p.neon} rounded-2xl p-3.5 text-left hover:scale-[1.01] transition">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-white">${p.icon} ${esc(p.label)}</span>
+                        <span class="text-xs font-black text-emerald-400">${rp(p.profit)}</span>
+                      </div>
+                      <div class="mt-2 flex gap-4 text-[11px] font-semibold">
+                        <span class="text-emerald-300">Lunas: ${p.lunas}</span>
+                        <span class="text-rose-300">Belum: ${p.belum}</span>
+                      </div>
+                    </button>`).join("")}
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Tugas yang Dipegang</h3>
+                ${tugasCards.length ? `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    ${tugasCards.map(tc => `
+                      <button type="button" data-page="${tc.page}" class="nav-go surface border neon-amber rounded-2xl p-3.5 text-left hover:scale-[1.01] transition">
+                        <p class="text-xs font-extrabold text-white truncate">📌 ${esc(tc.label)}</p>
+                        <div class="mt-2 flex gap-4 text-[11px] font-bold">
+                          <span class="text-emerald-400">Lunas: ${tc.lunas}</span>
+                          <span class="text-rose-400">Belum Lunas: ${tc.belum}</span>
+                        </div>
+                      </button>`).join("")}
+                  </div>` : `
+                  <div class="surface border border-slate-800 rounded-2xl p-3.5 text-xs text-slate-400">
+                    Belum ada tugas tambahan khusus yang tercatat pada akun ini.
+                  </div>`}
+              </div>
+            </div>`;
+        }
+
+        const trx = trxAll;
         const posCards = [
           { key: "buku", label: "📘 Buku Sekolah", neon: "neon-cyan", page: "buku" },
           { key: "atribut", label: "🎒 Atribut Sekolah", neon: "neon-violet", page: "atribut" },
@@ -1792,6 +1960,10 @@
 
         document.querySelectorAll(".nav-go").forEach(btn => {
           btn.addEventListener("click", () => { state.page = btn.dataset.page; state.sidebarOpen = false; render(); });
+        });
+        document.getElementById("btnReminderKirimAdm")?.addEventListener("click", () => {
+          const rows = filterByBulan(db.transaksi.filter(t => t.sekolahId === db.activeSchoolId));
+          kirimRekapKe("Rekap Bulanan (Tgl 28)", "Admin", rows.reduce((a,b)=>a+Number(b.bayar||0),0), rows.length);
         });
         document.querySelectorAll(".btn-cat").forEach(btn => {
           btn.addEventListener("click", () => { const k = btn.dataset.cat; state.catOpen[k] = state.catOpen[k] === false ? true : false; render(); });

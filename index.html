@@ -23,8 +23,12 @@
     .inp:focus { outline: none; border-color: #06b6d4; box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.25); }
     @media print {
       .no-print { display: none !important; }
-      body { background: #fff !important; color: #000 !important; }
-      .surface { background: #fff !important; border: 1px solid #cbd5e1 !important; color: #000 !important; }
+      body { background: #fff !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .surface { background: #fff !important; border: 1px solid #cbd5e1 !important; color: #000 !important; box-shadow: none !important; }
+      .text-cyan-400, .text-emerald-400, .text-amber-400, .text-sky-400, .text-rose-400 { color: #000 !important; }
+      .muted { color: #334155 !important; }
+      table { width: 100% !important; border-collapse: collapse !important; }
+      th, td { border: 1px solid #cbd5e1 !important; }
       @page { size: A4 landscape; margin: 12mm; }
     }
   </style>
@@ -311,67 +315,11 @@
     };
 
     window.downloadPDF = (title) => {
-      toast(`Membuka dialog cetak PDF untuk ${title}...`);
-      setTimeout(() => window.print(), 250);
-    };
-
-    window.toggleTheme = () => {
-      saveLoginDraftFromDOM();
-      saveRegDraftFromDOM();
-      document.documentElement.classList.toggle('dark');
-      render();
-    };
-    window.toggleSidebar = () => { state.sidebarOpen = !state.sidebarOpen; render(); };
-    window.toggleCat = (c) => { state.cats[c] = !state.cats[c]; render(); };
-    window.toggleNotif = () => { state.notifOpen = !state.notifOpen; render(); };
-    window.goMenu = (m) => {
-      state.menu = m;
-      state.sidebarOpen = false;
-      state.selectedItem = '';
-      state.subTab = (m === 'buku' || m === 'atribut' || m === 'olahraga_batik') ? 'bayar' : 'input';
-      render();
-    };
-
-    const saveLoginDraftFromDOM = () => {
-      const lid = document.getElementById('loginId');
-      const lpass = document.getElementById('loginPass');
-      if (lid) state.loginDraft.id = lid.value;
-      if (lpass) state.loginDraft.pass = lpass.value;
-    };
-
-    window.toggleLoginPass = () => { saveLoginDraftFromDOM(); state.showPass = !state.showPass; render(); };
-    window.toggleRegPass = () => { saveRegDraftFromDOM(); state.showPass = !state.showPass; render(); };
-
-    const saveRegDraftFromDOM = () => {
-      const g = (id) => document.getElementById(id)?.value;
-      if (g('regNama') !== undefined) state.regDraft.nama = g('regNama');
-      if (g('regNip') !== undefined) state.regDraft.nip = g('regNip');
-      if (g('regEmail') !== undefined) state.regDraft.email = g('regEmail');
-      if (g('regPass') !== undefined) state.regDraft.pass = g('regPass');
-      if (g('regSekolah') !== undefined) state.regDraft.sekolahId = g('regSekolah');
-      if (g('regJabatan') !== undefined) state.regDraft.jabatan = g('regJabatan');
-      if (g('regKelas') !== undefined) state.regDraft.kelas = g('regKelas');
-      if (g('regRombel') !== undefined) state.regDraft.rombel = g('regRombel');
-      if (g('regMapel') !== undefined) state.regDraft.mapel = g('regMapel');
-      if (g('regTugas') !== undefined) state.regDraft.tugas = g('regTugas');
-      if (g('regTugasManual') !== undefined) state.regDraft.tugasManual = g('regTugasManual');
-    };
-
-    window.__regJab = (v) => { saveRegDraftFromDOM(); state.regDraft.jabatan = v; render(); };
-    window.__regTugas = (v) => { saveRegDraftFromDOM(); state.regDraft.tugas = v; render(); };
-    window.saveLoginDraftFromDOM = saveLoginDraftFromDOM;
-    window.saveRegDraftFromDOM = saveRegDraftFromDOM;
-
-    window.startCamera = async () => {
       try {
-        saveRegDraftFromDOM();
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
-        state.camStream = stream;
-        const v = document.getElementById('camVideo');
-        if (v) { v.srcObject = stream; v.play(); }
-        toast('Kamera aktif, silakan klik Ambil Foto.');
+        window.focus();
+        window.print();
       } catch (e) {
-        toast('Kamera tidak tersedia: ' + e.message, 'err');
+        toast(`Gagal membuka dialog cetak: ${e.message}`, 'err');
       }
     };
 

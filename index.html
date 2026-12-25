@@ -558,14 +558,94 @@
           </div>`;
       };
 
-      const triggerPrint = () => {
+            const triggerPrint = (sourceBtn) => {
+        saveDB();
+        const container =
+          sourceBtn?.closest(".surface") ||
+          document.querySelector("main .surface:last-of-type") ||
+          document.querySelector("main");
+
+        const isWebView = /wv|Capacitor|Android.*Version/i.test(navigator.userAgent);
+
+        if (!isWebView && typeof window.print === "function") {
+          try {
+            window.focus();
+            window.print();
+            return;
+          } catch (e) {}
+        }
+
+        if (!container) {
+          toast("Konten cetak tidak ditemukan.");
+          return;
+        }
+
+        const clone = container.cloneNode(true);
+        clone.querySelectorAll(".no-print, button, input, select, textarea").forEach((el) => {
+          if (el.tagName === "BUTTON") {
+            el.remove();
+          } else if (el.matches("input, select, textarea")) {
+            const span = document.createElement("span");
+            span.textContent = el.value || "";
+            el.replaceWith(span);
+          } else if (el.classList.contains("no-print")) {
+            el.remove();
+          }
+        });
+
+        const sch = getSchool();
+        const logoSrc = db.logoCustom || TUTWURI_PRIMARY;
+        const htmlCetak = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cetak A4 - ${esc(sch.nama)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    body { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #0f172a; background: #fff; margin: 0; padding: 12px; }
+    .kop { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
+    .kop img { width: 56px; height: 56px; object-fit: contain; }
+    .kop h1 { font-size: 14pt; margin: 0; font-weight: 700; }
+    .kop p { font-size: 11pt; margin: 2px 0 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border: 1px solid #334155; padding: 5px 7px; font-size: 11pt; text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; }
+    tfoot { background: #f8fafc; font-weight: 700; }
+    .bar { position: sticky; top: 0; background: #0f172a; color: #fff; padding: 8px 12px; display: flex; gap: 8px; margin-bottom: 12px; }
+    .bar button { padding: 6px 12px; border: 0; border-radius: 6px; font-weight: 700; cursor: pointer; }
+    @media print { .bar { display: none; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <button onclick="window.print()">Cetak / Simpan PDF</button>
+    <button onclick="window.close()">Tutup</button>
+  </div>
+  <div class="kop">
+    <img src="${logoSrc}" alt="Logo" onerror="this.style.display='none'" />
+    <div>
+      <h1>${esc(sch.nama)}</h1>
+      <p>${esc(sch.alamat)} • Periode: ${periodeLabel()}</p>
+    </div>
+  </div>
+  ${clone.innerHTML}
+</body>
+</html>`;
+
         try {
-          window.focus();
-          window.print();
-        } catch (e) {
-          toast("Gagal membuka dialog cetak. Pastikan browser mengizinkan cetak.");
+          const blob = new Blob([htmlCetak], { type: "text/html;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const win = window.open(url, "_blank");
+          if (!win) {
+            window.location.href = url;
+          }
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (err) {
+          toast("Gagal membuka halaman cetak di APK.");
         }
       };
+
 
       const stopCamera = () => {
         clearTimeout(camWatchTimer);
@@ -2018,7 +2098,10 @@
           btn.addEventListener("click", () => { const k = btn.dataset.cat; state.catOpen[k] = state.catOpen[k] === false ? true : false; render(); });
         });
 
-        document.querySelectorAll(".btn-print").forEach(btn => btn.addEventListener("click", triggerPrint));
+                document.querySelectorAll(".btn-print").forEach(btn =>
+          btn.addEventListener("click", () => triggerPrint(btn))
+        );
+
         document.getElementById("fltBulan")?.addEventListener("change", (e) => { state.filterBulan = e.target.value; render(); });
         document.getElementById("fltTahun")?.addEventListener("change", (e) => { state.filterTahun = e.target.value; render(); });
         document.getElementById("fltKelas")?.addEventListener("change", (e) => { state.filterKelas = e.target.value; render(); });

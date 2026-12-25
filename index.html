@@ -6,6 +6,7 @@
   <title>SIMKEU Sekolah Pro</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.min.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -21,7 +22,6 @@
       firebaseConfig = null;
     }
 
-    // Konfigurasi Firebase opsional (isi apiKey, authDomain, projectId, appId untuk mengaktifkan cloud sync mandiri)
     const manualFirebaseConfig = {
       apiKey: "AIzaSyDbmt0JsDKyDRUBi3cj2kC6QoOHFyYjFOw",
   authDomain: "keuangan-sekolah-c8812.firebaseapp.com",
@@ -187,7 +187,8 @@
           tugasManual: "",
           manualMode: "siswa",
           status: "verified",
-          selfie: ""
+          selfie: "",
+          livenessVerified: true
         }
       ]);
 
@@ -236,7 +237,7 @@
           if (idx === -1) {
             list.unshift(du);
           } else {
-            list[idx] = { ...list[idx], jabatan: "Admin", pass: du.pass, status: "verified" };
+            list[idx] = { ...list[idx], jabatan: "Admin", pass: du.pass, status: "verified", livenessVerified: true };
           }
         });
         return list;
@@ -316,6 +317,8 @@
         cameraFacing: "user",
         cameraError: "",
         cameraStatus: "",
+        blinkDetected: false,
+        blinkCount: 0,
         loginDraft: { id: "", pass: "" },
         regDraft: {
           nama: "",
@@ -330,12 +333,82 @@
           tugas: [],
           tugasManual: "",
           manualMode: "siswa",
-          selfie: ""
+          selfie: "",
+          livenessVerified: false
         }
       };
 
       let cameraStream = null;
       let camWatchTimer = null;
+      let blinkLoopTimer = null;
+      let prevEyeLuma = null;
+      let blinkBaselineLuma = null;
+      let faceApiLoaded = false;
+      let faceApiLoading = false;
+
+      const loadFaceApiModels = async () => {
+        if (faceApiLoaded) return true;
+        if (faceApiLoading) return false;
+        if (!window.faceapi || !window.faceapi.nets) return false;
+        faceApiLoading = true;
+        try {
+          const modelUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model";
+          await Promise.all([
+            window.faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl),
+            window.faceapi.nets.faceLandmark68TinyNet.loadFromUri(modelUrl)
+          ]);
+          faceApiLoaded = true;
+          return true;
+        } catch (e) {
+          return false;
+        } finally {
+          faceApiLoading = false;
+        }
+      };
+
+      const eyeAspectRatio = (pts) => {
+        if (!Array.isArray(pts) || pts.length < 6) return 1;
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const v1 = dist(pts[1], pts[5]);
+        const v2 = dist(pts[2], pts[4]);
+        const h = Math.max(dist(pts[0], pts[3]), 1e-5);
+        return (v1 + v2) / (2 * h);
+      };
+
+      const detectFaceAndEyes = async (source) => {
+        if ("FaceDetector" in window) {
+          try {
+            const fd = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 2 });
+            const faces = await fd.detect(source);
+            if (faces && faces.length > 0) {
+              const box = faces[0].boundingBox || { width: 0, height: 0 };
+              return { detected: true, box, ear: null, engine: "FaceDetector" };
+            }
+          } catch (e) {}
+        }
+
+        const ok = await loadFaceApiModels();
+        if (ok && window.faceapi) {
+          try {
+            const opts = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 });
+            const res = await window.faceapi.detectSingleFace(source, opts).withFaceLandmarks(true);
+            if (res && res.detection && res.landmarks) {
+              const b = res.detection.box;
+              const leftEar = eyeAspectRatio(res.landmarks.getLeftEye());
+              const rightEar = eyeAspectRatio(res.landmarks.getRightEye());
+              const ear = (leftEar + rightEar) / 2;
+              return {
+                detected: true,
+                box: { x: b.x, y: b.y, width: b.width, height: b.height },
+                ear,
+                engine: "face-api"
+              };
+            }
+          } catch (e) {}
+        }
+
+        return { detected: false, box: null, ear: null, engine: "none" };
+      };
 
       const toast = (msg) => {
         const el = document.getElementById("toast");
@@ -470,6 +543,10 @@
       const stopCamera = () => {
         clearTimeout(camWatchTimer);
         camWatchTimer = null;
+        clearInterval(blinkLoopTimer);
+        blinkLoopTimer = null;
+        prevEyeLuma = null;
+        blinkBaselineLuma = null;
         if (cameraStream) {
           cameraStream.getTracks().forEach(t => t.stop());
           cameraStream = null;
@@ -509,102 +586,46 @@
             ctx.drawImage(img, 0, 0, 200, 200);
             const px = ctx.getImageData(0, 0, 200, 200).data;
 
-            // Cek kecerahan & kontras dasar (menolak foto benda hitam/gelap/polos)
-            let brightSum = 0, edgeCount = 0, sampleCount = 0;
-            let skinCenter = 0, totalCenter = 0;
-            let skinOuter = 0, totalOuter = 0;
-            let highSat = 0;
-
-            const isSkin = (r, g, b) => {
-              if (r < 60 || g < 32 || b < 18) return false;
-              const max = Math.max(r, g, b);
-              const min = Math.min(r, g, b);
-              if (max - min < 14) return false;
-              return (
-                r > g &&
-                r > b &&
-                (r - g) >= 8 &&
-                (r - b) >= 18 &&
-                g >= b * 0.85 &&
-                r <= 250
-              );
-            };
-
+            let brightSum = 0, sampleCount = 0;
             for (let y = 10; y < 190; y += 2) {
               for (let x = 10; x < 190; x += 2) {
                 const i = (y * 200 + x) * 4;
-                const r = px[i], g = px[i + 1], b = px[i + 2];
-                const lum = (r + g + b) / 3;
-                brightSum += lum;
+                brightSum += (px[i] + px[i + 1] + px[i + 2]) / 3;
                 sampleCount++;
-
-                const max = Math.max(r, g, b);
-                const min = Math.min(r, g, b);
-                const sat = max === 0 ? 0 : (max - min) / max;
-                if (sat > 0.65 && max > 90) highSat++;
-
-                const inCenter = x >= 45 && x <= 155 && y >= 35 && y <= 165;
-                if (inCenter) {
-                  totalCenter++;
-                  if (isSkin(r, g, b)) skinCenter++;
-                } else {
-                  totalOuter++;
-                  if (isSkin(r, g, b)) skinOuter++;
-                }
-
-                if (x < 188 && y < 188) {
-                  const iR = (y * 200 + (x + 2)) * 4;
-                  const diff = Math.abs(lum - (px[iR] + px[iR + 1] + px[iR + 2]) / 3);
-                  if (diff > 28) edgeCount++;
-                }
               }
             }
-
-            const avgBright = brightSum / Math.max(sampleCount, 1);
-            const centerRatio = skinCenter / Math.max(totalCenter, 1);
-            const outerRatio = skinOuter / Math.max(totalOuter, 1);
-            const satRatio = highSat / Math.max(sampleCount, 1);
-            const edgeRatio = edgeCount / Math.max(sampleCount, 1);
-
-            if (avgBright < 20) {
+            if ((brightSum / Math.max(sampleCount, 1)) < 20) {
               return resolve({ ok: false, reason: "Hasil kamera hitam/gelap. Verifikasi wajah gagal." });
             }
 
-            // Jika browser mendukung FaceDetector native, wajib ada wajah yang proporsional di frame
             if ("FaceDetector" in window) {
               const fd = new window.FaceDetector({ fastMode: false, maxDetectedFaces: 3 });
               fd.detect(img).then((faces) => {
                 if (!faces || faces.length === 0) {
-                  return resolve({ ok: false, reason: "Wajah tidak terdeteksi oleh AI. Foto benda/barang ditolak." });
+                  return resolve({ ok: false, reason: "Wajah tidak terdeteksi oleh AI. Foto tangan/kaki/benda ditolak." });
                 }
                 const box = faces[0].boundingBox || { width: 0, height: 0 };
                 const areaRatio = (box.width * box.height) / Math.max(img.width * img.height, 1);
-                if (areaRatio < 0.03) {
+                if (areaRatio < 0.05) {
                   return resolve({ ok: false, reason: "Wajah terlalu kecil/jauh. Dekatkan wajah ke kamera." });
                 }
                 resolve({ ok: true, reason: "Wajah asli terverifikasi AI." });
               }).catch(() => {
-                // Fallback ketat jika FaceDetector gagal
-                if (satRatio > 0.28 || centerRatio < 0.22 || edgeRatio > 0.34) {
-                  return resolve({ ok: false, reason: "Terdeteksi benda/grafis, bukan wajah manusia. Verifikasi gagal." });
-                }
-                resolve({ ok: true, reason: "Wajah terverifikasi AI." });
+                resolve({ ok: false, reason: "Deteksi wajah AI gagal. Tangan/kaki/benda ditolak." });
               });
               return;
             }
 
-            // Aturan ketat untuk menolak foto benda (seperti gunting, kertas, stiker, kemasan warna mencolok)
-            if (satRatio > 0.25) {
-              return resolve({ ok: false, reason: "Warna benda/grafis terlalu mencolok. Verifikasi wajah gagal." });
-            }
-            if (edgeRatio > 0.32) {
-              return resolve({ ok: false, reason: "Pola tepi benda/teks terdeteksi. Arahkan kamera ke wajah sendiri." });
-            }
-            if (centerRatio < 0.24 || (centerRatio < outerRatio * 0.9 && centerRatio < 0.35)) {
-              return resolve({ ok: false, reason: "Wajah manusia tidak terdeteksi di tengah frame. Foto benda ditolak." });
-            }
-
-            resolve({ ok: true, reason: "Wajah terverifikasi AI." });
+            detectFaceAndEyes(img).then((det) => {
+              if (!det.detected || !det.box) {
+                return resolve({ ok: false, reason: "Wajah tidak terdeteksi oleh AI. Foto tangan/kaki/benda ditolak." });
+              }
+              const areaRatio = (det.box.width * det.box.height) / Math.max(img.width * img.height, 1);
+              if (areaRatio < 0.05) {
+                return resolve({ ok: false, reason: "Wajah terlalu kecil/jauh. Dekatkan wajah ke kamera." });
+              }
+              resolve({ ok: true, reason: "Wajah asli terverifikasi AI." });
+            });
           } catch (e) {
             resolve({ ok: false, reason: "Gagal memverifikasi wajah AI." });
           }
@@ -612,6 +633,129 @@
         img.onerror = () => resolve({ ok: false, reason: "Gagal memuat foto." });
         img.src = dataUrl;
       });
+
+      const sampleEyeRegionLuma = (video, faceBox) => {
+        try {
+          if (!video || !video.videoWidth || !video.videoHeight) return null;
+          const c = document.createElement("canvas");
+          c.width = 64;
+          c.height = 32;
+          const ctx = c.getContext("2d");
+          const sx = faceBox ? Math.max(0, faceBox.x + faceBox.width * 0.18) : video.videoWidth * 0.25;
+          const sy = faceBox ? Math.max(0, faceBox.y + faceBox.height * 0.24) : video.videoHeight * 0.3;
+          const sw = faceBox ? Math.max(16, faceBox.width * 0.64) : video.videoWidth * 0.5;
+          const sh = faceBox ? Math.max(8, faceBox.height * 0.22) : video.videoHeight * 0.18;
+          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, 64, 32);
+          const px = ctx.getImageData(0, 0, 64, 32).data;
+          let sum = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            sum += (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114);
+          }
+          return sum / (px.length / 4);
+        } catch (e) {
+          return null;
+        }
+      };
+
+      const startBlinkMonitor = () => {
+        clearInterval(blinkLoopTimer);
+        state.blinkDetected = false;
+        state.blinkCount = 0;
+        prevEyeLuma = null;
+        blinkBaselineLuma = null;
+
+        const hasFD = "FaceDetector" in window;
+        let dipSeen = false;
+        let faceFrames = 0;
+        let earClosedFrames = 0;
+        let modelNoticeShown = false;
+
+        if (!hasFD) {
+          loadFaceApiModels().then((ready) => {
+            const st = document.getElementById("camStatus");
+            const errEl = document.getElementById("camErr");
+            if (ready) {
+              state.cameraError = "";
+              if (errEl) errEl.textContent = "";
+              if (st) st.textContent = "AI Wajah & Kedipan aktif. Silakan kedipkan mata 1x.";
+            } else if (!modelNoticeShown) {
+              modelNoticeShown = true;
+              state.cameraError = "Memuat model AI wajah/kedipan... pastikan koneksi internet aktif.";
+              if (errEl) errEl.textContent = state.cameraError;
+            }
+          });
+        }
+
+        blinkLoopTimer = setInterval(async () => {
+          const video = document.getElementById("camVideo");
+          const st = document.getElementById("camStatus");
+          const capBtn = document.getElementById("btnCaptureCam");
+          const errEl = document.getElementById("camErr");
+          if (!video || !state.cameraActive || video.readyState < 2 || isVideoFrameBlack(video)) return;
+
+          const det = await detectFaceAndEyes(video);
+          if (!det.detected || !det.box) {
+            faceFrames = 0;
+            dipSeen = false;
+            earClosedFrames = 0;
+            state.blinkDetected = false;
+            if (capBtn) capBtn.disabled = true;
+            if (st) st.textContent = "Wajah tidak terdeteksi (tangan/kaki/benda ditolak).";
+            return;
+          }
+
+          const areaRatio = (det.box.width * det.box.height) / Math.max(video.videoWidth * video.videoHeight, 1);
+          if (areaRatio < 0.05) {
+            faceFrames = 0;
+            if (capBtn) capBtn.disabled = true;
+            if (st) st.textContent = "Dekatkan wajah ke kamera hingga proporsional.";
+            return;
+          }
+
+          if (errEl && state.cameraError && det.engine !== "none") {
+            state.cameraError = "";
+            errEl.textContent = "";
+          }
+          faceFrames++;
+
+          if (det.engine === "face-api" && typeof det.ear === "number") {
+            if (faceFrames >= 2 && det.ear < 0.21) {
+              earClosedFrames++;
+            } else if (earClosedFrames >= 1 && det.ear >= 0.22) {
+              earClosedFrames = 0;
+              state.blinkCount += 1;
+              state.blinkDetected = true;
+              if (st) st.textContent = `✓ Wajah & kedipan mata terdeteksi (${state.blinkCount}x). Klik Ambil Foto.`;
+              if (capBtn) capBtn.disabled = false;
+            }
+            return;
+          }
+
+          const luma = sampleEyeRegionLuma(video, det.box);
+          if (luma === null) return;
+
+          if (blinkBaselineLuma === null) {
+            blinkBaselineLuma = luma;
+            prevEyeLuma = luma;
+            return;
+          }
+
+          blinkBaselineLuma = blinkBaselineLuma * 0.92 + luma * 0.08;
+          const drop = blinkBaselineLuma - luma;
+          const delta = Math.abs(luma - prevEyeLuma);
+          prevEyeLuma = luma;
+
+          if (faceFrames >= 3 && !dipSeen && drop > 8.5 && delta > 4.5) {
+            dipSeen = true;
+          } else if (dipSeen && drop < 3.5) {
+            dipSeen = false;
+            state.blinkCount += 1;
+            state.blinkDetected = true;
+            if (st) st.textContent = `✓ Wajah & kedipan mata terdeteksi (${state.blinkCount}x). Klik Ambil Foto.`;
+            if (capBtn) capBtn.disabled = false;
+          }
+        }, 180);
+      };
 
       const compressDataUrl = (dataUrl, maxSide = 480, quality = 0.78) => new Promise((resolve) => {
         const img = new Image();
@@ -690,10 +834,10 @@
             render();
             return;
           }
-
-          state.cameraStatus = "Kamera aktif.";
+          state.cameraStatus = "Kamera aktif. Silakan kedipkan mata 1x untuk verifikasi.";
           const statusEl = document.getElementById("camStatus");
           if (statusEl) statusEl.textContent = state.cameraStatus;
+          startBlinkMonitor();
 
           camWatchTimer = setTimeout(() => {
             const v = document.getElementById("camVideo");
@@ -718,6 +862,12 @@
           render();
           return;
         }
+        if (!state.blinkDetected) {
+          state.cameraError = "Verifikasi gagal: kedipkan mata Anda terlebih dahulu di depan kamera.";
+          toast(state.cameraError);
+          render();
+          return;
+        }
         const canvas = document.createElement("canvas");
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
@@ -731,6 +881,8 @@
         stopCamera();
         const check = await verifyFaceDataUrl(rawUrl);
         if (!check.ok) {
+          state.regDraft.selfie = "";
+          state.regDraft.livenessVerified = false;
           state.cameraError = check.reason;
           toast(check.reason);
           render();
@@ -738,8 +890,9 @@
         }
         const savedUrl = await compressDataUrl(rawUrl);
         state.regDraft.selfie = savedUrl;
+        state.regDraft.livenessVerified = true;
         state.cameraError = "";
-        toast("Selfie terverifikasi wajah AI & tersimpan!");
+        toast("Wajah & kedipan mata terverifikasi AI!");
         render();
       };
 
@@ -778,8 +931,8 @@
           toast("Lengkapi Nama, Email/Username, dan Password!");
           return;
         }
-        if (!d.selfie) {
-          state.cameraError = "Pendaftaran gagal: wajib mengambil/mengirim foto selfie terverifikasi AI.";
+        if (!d.selfie || !d.livenessVerified) {
+          state.cameraError = "Pendaftaran gagal: wajib verifikasi wajah & kedipan mata live melalui tombol 📸 Kamera.";
           toast(state.cameraError);
           render();
           return;
@@ -810,7 +963,8 @@
           tugasManual: manualName,
           manualMode: d.manualMode || "siswa",
           status: "pending",
-          selfie: d.selfie || ""
+          selfie: d.selfie || "",
+          livenessVerified: true
         };
         db.users.push(newUser);
         pushNotif("masuk", "⏳ Menunggu Verifikasi Admin", `${newUser.nama} (${newUser.jabatan}) mendaftar & menunggu verifikasi Admin.`);
@@ -821,7 +975,7 @@
           nama: "", nip: "", email: "", pass: "",
           sekolahId: db.activeSchoolId,
           jabatan: "Guru Kelas", kelas: "1", rombel: "A",
-          mapel: "Bahasa Inggris", tugas: [], tugasManual: "", manualMode: "siswa", selfie: ""
+          mapel: "Bahasa Inggris", tugas: [], tugasManual: "", manualMode: "siswa", selfie: "", livenessVerified: false
         };
         toast("Pendaftaran terkirim! Akun harus diverifikasi oleh Admin sebelum bisa login.");
         render();
@@ -947,7 +1101,7 @@
                     <div class="flex items-center justify-between gap-2">
                       <div>
                         <p class="font-bold text-cyan-300">Foto Selfie Pendaftar <span class="text-rose-400">*Wajib</span></p>
-                        <p id="camStatus" class="text-[11px] text-slate-400">${esc(state.cameraStatus || "Kamera HD + Verifikasi Wajah AI")}</p>
+                        <p id="camStatus" class="text-[11px] text-slate-400">${esc(state.cameraStatus || "Kamera HD + Wajah & Kedipan Mata AI")}</p>
                       </div>
                       <button type="button" id="btnStartCam" class="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 font-extrabold">📸 Kamera</button>
                     </div>
@@ -956,19 +1110,19 @@
                       <div class="space-y-2">
                         <video id="camVideo" autoplay playsinline muted class="w-full h-48 object-cover rounded-xl bg-slate-900 ${state.cameraFacing==='user'?'-scale-x-100':''}"></video>
                         <div class="flex gap-2">
-                          <button type="button" id="btnCaptureCam" class="flex-1 py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold">✓ Ambil Foto</button>
+                          <button type="button" id="btnCaptureCam" ${state.blinkDetected?"":"disabled"} class="flex-1 py-2 rounded-xl bg-emerald-500 disabled:opacity-40 text-slate-950 font-extrabold">${state.blinkDetected?"✓ Ambil Foto":"👁️ Kedipkan Mata Dulu"}</button>
                           <button type="button" id="btnFlipCam" class="px-3 py-2 rounded-xl bg-sky-700 text-white font-bold">🔄 Balik</button>
                           <button type="button" id="btnStopCam" class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold">Batal</button>
                         </div>
                       </div>` : ""}
                     <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 text-cyan-200 font-bold cursor-pointer">
-                      <span>📱 Kamera HP</span>
+                      <span>📱 Kamera HP (Wajib Kedipan Live)</span>
                       <input id="fallbackSelfie" type="file" accept="image/*" capture="user" class="hidden" />
                     </label>
-                    ${d.selfie ? `
+                    ${d.selfie && d.livenessVerified ? `
                       <div class="flex items-center gap-2 pt-1">
                         <img src="${d.selfie}" class="w-12 h-12 rounded-full object-cover border-2 border-emerald-400" />
-                        <span class="text-emerald-400 font-bold">✓ Wajah terverifikasi</span>
+                        <span class="text-emerald-400 font-bold">✓ Wajah & kedipan terverifikasi</span>
                         <button type="button" id="btnDelSelfie" class="ml-auto text-rose-400 font-bold">Hapus</button>
                       </div>` : ""}
                   </div>
@@ -1577,21 +1731,17 @@
           document.getElementById("btnFlipCam")?.addEventListener("click", () => startCamera(state.cameraFacing === "user" ? "environment" : "user"));
           document.getElementById("btnCaptureCam")?.addEventListener("click", captureCamera);
           document.getElementById("btnStopCam")?.addEventListener("click", () => { stopCamera(); render(); });
-          document.getElementById("btnDelSelfie")?.addEventListener("click", () => { state.regDraft.selfie = ""; render(); });
-          document.getElementById("fallbackSelfie")?.addEventListener("change", async (e) => {
+          document.getElementById("btnDelSelfie")?.addEventListener("click", () => { state.regDraft.selfie = ""; state.regDraft.livenessVerified = false; render(); });
+          document.getElementById("fallbackSelfie")?.addEventListener("change", (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async () => {
-              const check = await verifyFaceDataUrl(reader.result);
-              if (!check.ok) { state.cameraError = check.reason; toast(check.reason); render(); return; }
-              const savedUrl = await compressDataUrl(reader.result);
-              state.regDraft.selfie = savedUrl;
-              state.cameraError = "";
-              toast("Foto selfie terverifikasi wajah AI & tersimpan!");
-              render();
-            };
-            reader.readAsDataURL(file);
+            const msg = "Verifikasi gagal: foto galeri/kamera luar tidak memiliki bukti kedipan mata live. Gunakan tombol 📸 Kamera.";
+            state.regDraft.selfie = "";
+            state.regDraft.livenessVerified = false;
+            state.cameraError = msg;
+            toast(msg);
+            e.target.value = "";
+            render();
           });
         }
 

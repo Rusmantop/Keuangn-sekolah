@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="app-version" content="5.2.0" />
+  <meta name="app-version" content="5.3.0" />
   <meta name="theme-color" content="#082f49" />
   <link rel="icon" type="image/png" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
   <link rel="apple-touch-icon" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
@@ -77,6 +77,7 @@
       table { width: 100% !important; border-collapse: collapse !important; margin-top: 8px !important; page-break-inside: auto; }
       tr { page-break-inside: avoid; page-break-after: auto; }
       th, td { border: 1px solid #000000 !important; padding: 6px 8px !important; text-align: left !important; background: #ffffff !important; }
+      tfoot td { font-weight: 700 !important; background: #f1f5f9 !important; }
       .print-header { display: flex !important; align-items: center !important; justify-content: space-between !important; border-bottom: 2px solid #000000 !important; padding-bottom: 8px !important; margin-bottom: 12px !important; }
       .print-header img { width: 62px !important; height: 62px !important; object-fit: contain !important; }
       .print-kop-img { width: 100% !important; max-height: 115px !important; object-fit: contain !important; display: block !important; }
@@ -133,6 +134,7 @@
         { key: "ppg", label: "Iuran PPG", icon: "🧾", tugas: "Pemegang Tugas Iuran PPG", mode: "kas", badge: "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/40", accent: "text-fuchsia-300" }
       ];
 
+      // Daftar tugas tambahan tanpa pilihan Bendahara
       const TUGAS_LIST = [
         { tugas: "Pengelola Dana BOS Sekolah", mode: "kas", icon: "🏛️", badge: "bg-blue-500/20 text-blue-300 border-blue-400/40" },
         { tugas: "Pengelola Kas Komite", mode: "kas", icon: "🏦", badge: "bg-cyan-500/20 text-cyan-300 border-cyan-400/40" },
@@ -197,6 +199,7 @@
           schoolName: DEFAULT_SCHOOL,
           schools: [...DEFAULT_SCHOOLS],
           schoolLogo: LOGO_TUT_WURI,
+          apkLogo: LOGO_TUT_WURI,
           dinasLogo: LOGO_TUT_WURI,
           kopSuratImg: "",
           useKopGambar: false,
@@ -298,6 +301,7 @@
               if (!Array.isArray(merged.archives)) merged.archives = def.archives;
               if (!merged.posCatalog || typeof merged.posCatalog !== "object") merged.posCatalog = def.posCatalog;
               if (!merged.schoolLogo) merged.schoolLogo = LOGO_TUT_WURI;
+              if (!merged.apkLogo) merged.apkLogo = LOGO_TUT_WURI;
               if (!merged.dinasLogo) merged.dinasLogo = LOGO_TUT_WURI;
               if (typeof merged.kopSuratImg !== "string") merged.kopSuratImg = "";
               if (typeof merged.useKopGambar !== "boolean") merged.useKopGambar = false;
@@ -390,6 +394,18 @@
         saveDB();
       }
 
+      function calcPPGTotals() {
+        const list = Array.isArray(db.ppg) ? db.ppg : [];
+        const totalPerBulan = list.reduce((sum, m) => sum + Number(m.nominal || 0), 0);
+        const totalTagihanSetahun = totalPerBulan * 12;
+        const totalLunas = list.reduce((sum, m) => {
+          const paidMonths = Array.isArray(m.bulan) ? m.bulan.filter(Boolean).length : 0;
+          return sum + paidMonths * Number(m.nominal || 0);
+        }, 0);
+        const totalBelum = Math.max(0, totalTagihanSetahun - totalLunas);
+        return { totalPerBulan, totalTagihanSetahun, totalLunas, totalBelum };
+      }
+
       function getCurrentUser() {
         try {
           const uid = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
@@ -430,6 +446,7 @@
       let autoUpdateBanner = null;
       let autoCheckDone = false;
       let draftSchoolLogo = "";
+      let draftApkLogo = "";
       let draftDinasLogo = "";
       let draftKopImg = "";
       let draftKepsekSig = "";
@@ -443,16 +460,13 @@
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       const rp = (n) => formatRupiahDot(n);
       const getLogoSrc = () => (db && db.schoolLogo) || LOGO_TUT_WURI;
+      const getApkLogoSrc = () => (db && db.apkLogo) || getLogoSrc() || LOGO_TUT_WURI;
       const getDinasLogoSrc = () => (db && db.dinasLogo) || LOGO_TUT_WURI;
 
-      let toastTimer = null;
-      function toast(msg) {
-        const el = document.getElementById("toast");
-        if (!el) return;
-        el.textContent = msg;
-        el.classList.remove("hidden");
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+      function applyApkIcons() {
+        const src = getApkLogoSrc();
+        const links = document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]');
+        links.forEach(l => { l.setAttribute("href", src); });
       }
 
       function pushNotif(type, title, message) {
@@ -531,17 +545,34 @@
         const blobUrl = URL.createObjectURL(blob);
         modal.classList.remove("hidden");
         modal.innerHTML = `
-          <div class="w-full max-w-4xl glass rounded-2xl p-4 space-y-3 max-h-[90vh] flex flex-col">
+          <div class="w-full max-w-5xl glass rounded-2xl p-4 sm:p-5 space-y-3 max-h-[92vh] flex flex-col border border-cyan-400/40 shadow-2xl">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-sm font-black text-cyan-300">🖨️ Pratinjau Cetak A4 Landscape</h3>
-              <div class="flex gap-2">
-                <a href="${blobUrl}" download="Laporan_SIMKEU_A4.html" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">⬇️ Unduh HTML Cetak</a>
-                <button type="button" id="closePrintModal" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs">Tutup</button>
+              <div>
+                <h3 class="text-sm sm:text-base font-black text-cyan-300">🖨️ Pratinjau Cetak A4 Landscape (HP / PC / APK)</h3>
+                <p class="text-[11px] text-slate-300">Gunakan <b>Cetak Langsung</b> atau <b>Simpan / Buka File Cetak (.html)</b> jika dialog cetak diblokir WebView APK.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="btnModalDirectPrint" class="px-3.5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs touch-manipulation">🖨️ Cetak Langsung</button>
+                <a href="${blobUrl}" download="Laporan_SIMKEU_A4.html" target="_blank" class="px-3.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs touch-manipulation">📄 Simpan / Buka File Cetak (.html)</a>
+                <button type="button" id="closePrintModal" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs touch-manipulation">✖️ Tutup</button>
               </div>
             </div>
-            <iframe id="previewPrintFrame" srcdoc="${esc(printHtml)}" class="w-full flex-1 min-h-[60vh] bg-white rounded-xl border border-slate-700"></iframe>
+            <iframe id="previewPrintFrame" srcdoc="${esc(printHtml)}" class="w-full flex-1 min-h-[62vh] bg-white rounded-xl border border-slate-700"></iframe>
           </div>
         `;
+        document.getElementById("btnModalDirectPrint")?.addEventListener("click", () => {
+          const fr = document.getElementById("previewPrintFrame");
+          try {
+            if (fr && fr.contentWindow) {
+              fr.contentWindow.focus();
+              fr.contentWindow.print();
+            } else {
+              window.print();
+            }
+          } catch (e) {
+            try { window.print(); } catch (err) { toast("Dialog cetak diblokir WebView. Silakan klik Simpan / Buka File Cetak (.html)."); }
+          }
+        });
         document.getElementById("closePrintModal")?.addEventListener("click", () => {
           URL.revokeObjectURL(blobUrl);
           modal.classList.add("hidden");
@@ -577,6 +608,7 @@
     table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
     tr { page-break-inside: avoid; }
     th, td { border: 1px solid #000000; padding: 6px 8px; text-align: left; background: #ffffff; }
+    tfoot td { font-weight: 700; background: #f1f5f9; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
     .grid > div, .grid > button { border: 1px solid #000000; padding: 8px; text-align: left; background: #ffffff; }
     .sig-space { height: 72px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
@@ -587,6 +619,12 @@
 </head>
 <body>${clone.innerHTML}</body>
 </html>`;
+
+        const isWebView = /\bwv\b|Android.*Version\/\d+\.\d+/i.test(navigator.userAgent || "");
+        if (isWebView) {
+          openPrintableHtmlModal(printHtml);
+          return;
+        }
 
         let printed = false;
         try {
@@ -619,7 +657,7 @@
 
       function logoOriginalImg() {
         return `<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white flex items-center justify-center shadow p-1 shrink-0 overflow-hidden border border-cyan-300/40">
-          <img src="${esc(getLogoSrc())}" alt="Logo Sekolah" class="w-full h-full object-contain" />
+          <img src="${esc(getApkLogoSrc())}" alt="Logo APK" class="w-full h-full object-contain" />
         </div>`;
       }
 
@@ -1787,33 +1825,7 @@
 
       function renderPPG(main) {
         syncPPGWithAccounts(false);
-        const totalNominal = db.ppg.reduce((sum, m) => sum + Number(m.nominal || 0), 0);
-        const totalTargetSetahun = totalNominal * 12;
-        const totalMasukIuran = db.ppg.reduce((sum, m) => {
-          const paidMonths = Array.isArray(m.bulan) ? m.bulan.filter(Boolean).length : 0;
-          return sum + paidMonths * Number(m.nominal || 0);
-        }, 0);
-        const totalBelumLunas = Math.max(0, totalTargetSetahun - totalMasukIuran);
-
-        // Transaksi kas khusus PPG (Masuk/Keluar tambahan untuk Rekap PPG)
-        const ppgKasRows = (db.kasTransactions || []).filter(t => t.kas === "ppg");
-        const ppgKasMasuk = ppgKasRows.filter(r => r.jenis === "Masuk").reduce((a, b) => a + Number(b.nominal || 0), 0);
-        const ppgKasKeluar = ppgKasRows.filter(r => r.jenis === "Keluar").reduce((a, b) => a + Number(b.nominal || 0), 0);
-
-        const totalMasukAll = totalMasukIuran + ppgKasMasuk;
-        const saldoAkhirPPG = totalMasukAll - ppgKasKeluar;
-
-        // Susun baris Rekap PPG dengan saldo berjalan otomatis
-        const rekapRows = ppgKasRows
-          .slice()
-          .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
-        let runningSaldo = totalMasukIuran;
-        const rekapWithSaldo = rekapRows.map(r => {
-          const m = r.jenis === "Masuk" ? Number(r.nominal || 0) : 0;
-          const k = r.jenis === "Keluar" ? Number(r.nominal || 0) : 0;
-          runningSaldo += (m - k);
-          return { ...r, masuk: m, keluar: k, saldo: runningSaldo };
-        });
+        const totals = calcPPGTotals();
 
         main.innerHTML = `
           ${printHeaderBlock("REKAP IURAN PPG (BULAN 1 – 12)")}
@@ -1830,26 +1842,20 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
-              <div class="p-3 rounded-xl bg-slate-950/70 border border-cyan-500/40">
-                <p class="text-[10px] font-bold text-slate-400">Total Semua Nominal / Bln</p>
-                <p class="text-sm font-black text-cyan-300 mt-0.5">${rp(totalNominal)}</p>
+            <!-- Kartu Ringkasan Jumlah Semua Nominal Iuran PPG (Tampil di Layar & Cetak) -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="p-3.5 rounded-xl bg-slate-950/70 border border-cyan-500/40">
+                <p class="text-[11px] font-bold text-slate-400">Jumlah Nominal / Bulan (Semua Anggota)</p>
+                <p id="ppgSumPerBulan" class="text-base sm:text-lg font-black text-cyan-300 mt-0.5">${rp(totals.totalPerBulan)}</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Total Tagihan 12 Bulan: <b id="ppgSumSetahun">${rp(totals.totalTagihanSetahun)}</b></p>
               </div>
-              <div class="p-3 rounded-xl bg-slate-950/70 border border-emerald-500/40">
-                <p class="text-[10px] font-bold text-slate-400">Total Masuk (Lunas)</p>
-                <p class="text-sm font-black text-emerald-300 mt-0.5">${rp(totalMasukAll)}</p>
+              <div class="p-3.5 rounded-xl bg-slate-950/70 border border-emerald-500/40">
+                <p class="text-[11px] font-bold text-slate-400">Total Sudah Lunas / Dibayar</p>
+                <p id="ppgSumLunas" class="text-base sm:text-lg font-black text-emerald-400 mt-0.5">${rp(totals.totalLunas)}</p>
               </div>
-              <div class="p-3 rounded-xl bg-slate-950/70 border border-amber-500/40">
-                <p class="text-[10px] font-bold text-slate-400">Belum Lunas / Sisa (12 Bln)</p>
-                <p class="text-sm font-black text-amber-300 mt-0.5">${rp(totalBelumLunas)}</p>
-              </div>
-              <div class="p-3 rounded-xl bg-slate-950/70 border border-rose-500/40">
-                <p class="text-[10px] font-bold text-slate-400">Total Keluar (PPG)</p>
-                <p class="text-sm font-black text-rose-300 mt-0.5">${rp(ppgKasKeluar)}</p>
-              </div>
-              <div class="col-span-2 sm:col-span-1 p-3 rounded-xl bg-slate-950/70 border border-fuchsia-500/40">
-                <p class="text-[10px] font-bold text-slate-400">Saldo Akhir PPG</p>
-                <p class="text-sm font-black text-fuchsia-300 mt-0.5">${rp(saldoAkhirPPG)}</p>
+              <div class="p-3.5 rounded-xl bg-slate-950/70 border border-rose-500/40">
+                <p class="text-[11px] font-bold text-slate-400">Total Belum Lunas / Kurang</p>
+                <p id="ppgSumBelum" class="text-base sm:text-lg font-black text-rose-400 mt-0.5">${rp(totals.totalBelum)}</p>
               </div>
             </div>
 
@@ -1866,7 +1872,7 @@
                     <th class="p-2">No</th>
                     <th class="p-2">Nama / Jabatan</th>
                     <th class="p-2">Nominal (Edit)</th>
-                    ${Array.from({ length: 12 }, (_, i) => `<th class="p-2">B${i + 1}</th>`).join("")}
+                    ${Array.from({ length: 12 }, (_, i) => `<th class="p-2 text-center">B${i + 1}</th>`).join("")}
                   </tr>
                 </thead>
                 <tbody>
@@ -1885,94 +1891,43 @@
                   `).join("")}
                 </tbody>
                 <tfoot>
-                  <tr class="border-t-2 border-cyan-500/60 bg-slate-900/70 font-black text-cyan-200">
-                    <td class="p-2" colspan="2">JUMLAH / TOTAL NOMINAL PER BULAN</td>
-                    <td class="p-2 text-emerald-300">${rp(totalNominal)}</td>
-                    <td class="p-2 text-center text-[11px]" colspan="12">Lunas: ${rp(totalMasukIuran)} • Belum Lunas (12 Bln): ${rp(totalBelumLunas)}</td>
+                  <tr class="border-t-2 border-cyan-400/60 bg-slate-950/80 font-black text-cyan-200">
+                    <td colspan="2" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
+                    <td id="ppgFootNominal" class="p-2.5 text-emerald-300">${rp(totals.totalPerBulan)}</td>
+                    <td colspan="12" class="p-2.5 text-xs">
+                      Lunas: <span id="ppgFootLunas" class="text-emerald-300">${rp(totals.totalLunas)}</span>
+                      &nbsp;|&nbsp;
+                      Belum Lunas: <span id="ppgFootBelum" class="text-rose-300">${rp(totals.totalBelum)}</span>
+                    </td>
                   </tr>
                 </tfoot>
               </table>
             </div>
-
-            <div class="pt-4 border-t border-slate-700/70 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="text-sm font-black text-cyan-300">📒 Rekap PPG (Masuk, Keluar, Saldo Berjalan)</h3>
-                <span class="text-xs text-slate-300">Saldo Awal dari Iuran Lunas: <b class="text-emerald-300">${rp(totalMasukIuran)}</b></span>
-              </div>
-
-              <form id="formAddPpgKas" class="no-print grid grid-cols-1 sm:grid-cols-6 gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
-                <input id="ppgKasTgl" type="date" value="${new Date().toISOString().slice(0, 10)}" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-                <input id="ppgKasUraian" type="text" required placeholder="Uraian / Nama" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-                <select id="ppgKasJenis" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
-                  <option value="Masuk">Masuk</option>
-                  <option value="Keluar">Keluar</option>
-                </select>
-                <input id="ppgKasNominal" type="text" inputmode="numeric" required placeholder="Rp 0" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300" />
-                <div class="flex gap-2">
-                  <input id="ppgKasKet" type="text" placeholder="Ket" class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-                  <button type="submit" class="px-3 py-2 rounded-xl bg-fuchsia-500 text-white font-black text-xs shrink-0">+ Simpan</button>
-                </div>
-              </form>
-
-              <div class="overflow-x-auto">
-                <table class="w-full text-xs text-left border-collapse">
-                  <thead>
-                    <tr class="border-b border-slate-700 text-cyan-200">
-                      <th class="p-2">No</th>
-                      <th class="p-2">Tanggal</th>
-                      <th class="p-2">Uraian / Nama</th>
-                      <th class="p-2">Masuk</th>
-                      <th class="p-2">Keluar</th>
-                      <th class="p-2">Saldo</th>
-                      <th class="p-2">Ket</th>
-                      <th class="p-2 no-print">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr class="border-b border-slate-800/80 bg-slate-900/40">
-                      <td class="p-2">1</td>
-                      <td class="p-2">-</td>
-                      <td class="p-2 font-bold">Total Iuran PPG Lunas (B1–B12)</td>
-                      <td class="p-2 font-bold text-emerald-300">${rp(totalMasukIuran)}</td>
-                      <td class="p-2">-</td>
-                      <td class="p-2 font-bold text-cyan-300">${rp(totalMasukIuran)}</td>
-                      <td class="p-2">Otomatis dari tabel anggota</td>
-                      <td class="p-2 no-print">-</td>
-                    </tr>
-                    ${rekapWithSaldo.map((r, i) => `
-                      <tr class="border-b border-slate-800/80">
-                        <td class="p-2">${i + 2}</td>
-                        <td class="p-2">${esc(r.tanggal || "-")}</td>
-                        <td class="p-2 font-bold">${esc(r.uraian || "-")}</td>
-                        <td class="p-2 text-emerald-300">${r.masuk > 0 ? rp(r.masuk) : "-"}</td>
-                        <td class="p-2 text-rose-300">${r.keluar > 0 ? rp(r.keluar) : "-"}</td>
-                        <td class="p-2 font-bold text-cyan-300">${rp(r.saldo)}</td>
-                        <td class="p-2">${esc(r.keterangan || "-")}</td>
-                        <td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-ppg-kas text-rose-400 font-bold">Hapus</button></td>
-                      </tr>
-                    `).join("")}
-                  </tbody>
-                  <tfoot>
-                    <tr class="border-t-2 border-cyan-500/60 bg-slate-900/70 font-black text-cyan-200">
-                      <td class="p-2" colspan="3">TOTAL REKAP PPG</td>
-                      <td class="p-2 text-emerald-300">${rp(totalMasukAll)}</td>
-                      <td class="p-2 text-rose-300">${rp(ppgKasKeluar)}</td>
-                      <td class="p-2 text-fuchsia-300">${rp(saldoAkhirPPG)}</td>
-                      <td class="p-2" colspan="2">Saldo Akhir PPG</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-
             ${signBlockHtml(false)}
           </div>
           ${printSignBlock()}
         `;
 
+        const updatePPGTotalDOM = () => {
+          const t = calcPPGTotals();
+          const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+          setTxt("ppgSumPerBulan", rp(t.totalPerBulan));
+          setTxt("ppgSumSetahun", rp(t.totalTagihanSetahun));
+          setTxt("ppgSumLunas", rp(t.totalLunas));
+          setTxt("ppgSumBelum", rp(t.totalBelum));
+          setTxt("ppgFootNominal", rp(t.totalPerBulan));
+          setTxt("ppgFootLunas", rp(t.totalLunas));
+          setTxt("ppgFootBelum", rp(t.totalBelum));
+        };
+
         document.getElementById("btnPrintPPG")?.addEventListener("click", triggerPrint);
         document.getElementById("btnSyncPPG")?.addEventListener("click", () => { syncPPGWithAccounts(false); renderPPG(main); toast("Daftar PPG disinkronkan dengan akun terdaftar."); });
-        document.getElementById("btnExportPPG")?.addEventListener("click", () => exportRowsToExcel("Iuran_PPG.xlsx", "PPG", ["No","Nama","Jabatan","Nominal", ...Array.from({ length: 12 }, (_, i) => `B${i+1}`)], db.ppg.map((m, i) => [i+1, m.nama, m.jabatan || "", Number(m.nominal || 0), ...Array.from({ length: 12 }, (_, b) => m.bulan?.[b] ? "Lunas" : "-")])));
+        document.getElementById("btnExportPPG")?.addEventListener("click", () => {
+          const t = calcPPGTotals();
+          const dataRows = db.ppg.map((m, i) => [i+1, m.nama, m.jabatan || "", Number(m.nominal || 0), ...Array.from({ length: 12 }, (_, b) => m.bulan?.[b] ? "Lunas" : "-")]);
+          dataRows.push(["", "JUMLAH TOTAL / BULAN", "", t.totalPerBulan, `Lunas: ${rp(t.totalLunas)}`, `Belum: ${rp(t.totalBelum)}`]);
+          exportRowsToExcel("Iuran_PPG.xlsx", "PPG", ["No","Nama","Jabatan","Nominal", ...Array.from({ length: 12 }, (_, i) => `B${i+1}`)], dataRows);
+        });
 
         const bulkInp = document.getElementById("ppgBulkNominal");
         bulkInp?.addEventListener("input", (e) => {
@@ -1986,38 +1941,16 @@
           saveDB(); renderPPG(main); toast(`Nominal PPG semua anggota diubah menjadi ${formatRupiahDot(val)}.`);
         });
 
-        const ppgKasNomInp = document.getElementById("ppgKasNominal");
-        ppgKasNomInp?.addEventListener("input", (e) => {
-          const val = parseRupiahDigits(e.target.value);
-          e.target.value = formatRupiahDot(val);
-        });
-        document.getElementById("formAddPpgKas")?.addEventListener("submit", (e) => {
-          e.preventDefault();
-          const nominal = parseRupiahDigits(ppgKasNomInp?.value || "0");
-          if (nominal <= 0) return toast("Masukkan nominal lebih dari Rp 0.");
-          db.kasTransactions.unshift({
-            id: "k-ppg-" + Date.now(),
-            kas: "ppg",
-            tanggal: document.getElementById("ppgKasTgl").value || new Date().toISOString().slice(0, 10),
-            kelas: "Umum / Sekolah",
-            uraian: document.getElementById("ppgKasUraian").value.trim(),
-            jenis: document.getElementById("ppgKasJenis").value || "Keluar",
-            nominal,
-            keterangan: (document.getElementById("ppgKasKet").value || "").trim()
-          });
-          saveDB(); renderPPG(main); toast("Transaksi Rekap PPG berhasil disimpan.");
-        });
-        document.querySelectorAll(".del-ppg-kas").forEach(btn => btn.addEventListener("click", () => {
-          db.kasTransactions = db.kasTransactions.filter(t => t.id !== btn.getAttribute("data-del"));
-          saveDB(); renderPPG(main); toast("Transaksi Rekap PPG dihapus.");
-        }));
-
         document.querySelectorAll(".ppg-nom-input").forEach(inp => {
           inp.addEventListener("input", (e) => {
             const idx = Number(e.target.getAttribute("data-idx"));
             const val = parseRupiahDigits(e.target.value);
             e.target.value = formatRupiahDot(val);
-            if (db.ppg[idx]) { db.ppg[idx].nominal = val; saveDB(); }
+            if (db.ppg[idx]) {
+              db.ppg[idx].nominal = val;
+              saveDB();
+              updatePPGTotalDOM();
+            }
           });
           inp.addEventListener("change", () => renderPPG(main));
         });
@@ -2152,6 +2085,7 @@
 
       function renderPengaturan(main) {
         const previewLogo = draftSchoolLogo || getLogoSrc();
+        const previewApkLogo = draftApkLogo || getApkLogoSrc();
         const previewDinas = draftDinasLogo || getDinasLogoSrc();
         const previewKop = draftKopImg === "CLEAR" ? "" : (draftKopImg || db.kopSuratImg || "");
         const previewKepsekSig = draftKepsekSig === "CLEAR" ? "" : (draftKepsekSig || db.kepsekSignature || "");
@@ -2162,6 +2096,22 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-base font-black text-cyan-300">⚙️ Pengaturan Sekolah &amp; Kop Surat (Sinkron Semua Akun)</h2>
               <button type="button" id="btnPrintSet" class="no-print px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">🖨️ Cetak A4</button>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-950/70 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <img id="apkLogoPreviewImg" src="${esc(previewApkLogo)}" alt="Logo APK" class="w-14 h-14 rounded-xl bg-white p-1 object-contain border border-emerald-400/50 shrink-0" />
+                <div class="min-w-0">
+                  <p class="text-xs font-extrabold text-emerald-300">📱 Logo APK / Ikon Aplikasi (Admin)</p>
+                  <p class="text-[11px] text-slate-300">Otomatis memperbarui ikon tab browser, login, header &amp; bookmark HP.</p>
+                </div>
+              </div>
+              <div class="no-print flex flex-wrap gap-1.5">
+                <label class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px] cursor-pointer">
+                  📤 Upload Logo APK <input id="inpApkLogoFile" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="btnResetApkLogo" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-bold text-[11px]">Reset Logo APK</button>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2258,6 +2208,23 @@
         `;
 
         document.getElementById("btnPrintSet")?.addEventListener("click", triggerPrint);
+        document.getElementById("inpApkLogoFile")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0]; if (!file) return;
+          const r = new FileReader();
+          r.onload = (ev) => {
+            draftApkLogo = String(ev.target.result || "");
+            const img = document.getElementById("apkLogoPreviewImg");
+            if (img && draftApkLogo) img.src = draftApkLogo;
+            toast("Logo APK dipilih. Klik Simpan untuk menerapkan ke aplikasi.");
+          };
+          r.readAsDataURL(file);
+        });
+        document.getElementById("btnResetApkLogo")?.addEventListener("click", () => {
+          draftApkLogo = LOGO_TUT_WURI;
+          const img = document.getElementById("apkLogoPreviewImg");
+          if (img) img.src = LOGO_TUT_WURI;
+          toast("Logo APK direset ke Tut Wuri Handayani asli.");
+        });
         document.getElementById("inpLogoFile")?.addEventListener("change", (e) => {
           const file = e.target.files?.[0]; if (!file) return;
           const r = new FileReader(); r.onload = (ev) => { draftSchoolLogo = String(ev.target.result || ""); const img = document.getElementById("logoPreviewImg"); if (img && draftSchoolLogo) img.src = draftSchoolLogo; toast("Logo sekolah dipilih."); }; r.readAsDataURL(file);
@@ -2301,13 +2268,15 @@
           db.kopAlamat = (document.getElementById("setKopAlamat")?.value || db.kopAlamat || "").trim();
           db.useKopGambar = Boolean(document.getElementById("cbUseKopGambar")?.checked);
           db.schoolLogo = draftSchoolLogo || db.schoolLogo || LOGO_TUT_WURI;
+          db.apkLogo = draftApkLogo || db.apkLogo || LOGO_TUT_WURI;
           db.dinasLogo = draftDinasLogo || db.dinasLogo || LOGO_TUT_WURI;
           if (draftKopImg === "CLEAR") db.kopSuratImg = "";
           else if (draftKopImg) db.kopSuratImg = draftKopImg;
           if (draftKepsekSig === "CLEAR") db.kepsekSignature = "";
           else if (draftKepsekSig) db.kepsekSignature = draftKepsekSig;
-          draftSchoolLogo = ""; draftDinasLogo = ""; draftKopImg = ""; draftKepsekSig = "";
-          saveDB(); renderApp(); toast("Pengaturan, Kop Surat & Logo tersinkronkan ke semua akun.");
+          draftSchoolLogo = ""; draftApkLogo = ""; draftDinasLogo = ""; draftKopImg = ""; draftKepsekSig = "";
+          applyApkIcons();
+          saveDB(); renderApp(); toast("Pengaturan, Logo APK, Kop Surat & Logo tersinkronkan.");
         });
         document.getElementById("btnRestoreInitial")?.addEventListener("click", () => {
           const def = makeDefaultDB();
@@ -2380,6 +2349,7 @@
       }
 
       window.__print = triggerPrint;
+      applyApkIcons();
       window.addEventListener("beforeunload", saveDB);
       if (currentUser) { syncPPGWithAccounts(false); renderApp(); checkRemoteUpdateSilent(); } else { renderAuth(); }
     })();

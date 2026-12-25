@@ -130,6 +130,7 @@
       "use strict";
 
       const STORAGE_KEY = "simkeu_sekolah_pro_v5";
+      const memoryFallback = { raw: "" };
       const TUTWURI_PRIMARY = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/512px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
       const TUTWURI_FALLBACK = "https://upload.wikimedia.org/wikipedia/commons/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg";
       const TUTWURI_OFFLINE_SVG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><polygon points="60,8 108,42 90,110 30,110 12,42" fill="#0284c7"/><text x="60" y="34" text-anchor="middle" fill="#fff" font-size="9" font-weight="bold">TUT WURI HANDAYANI</text><path d="M60 44 C48 58 46 72 60 84 C74 72 72 58 60 44 Z" fill="#f59e0b"/><rect x="30" y="88" width="60" height="10" rx="3" fill="#fff"/></svg>');
@@ -174,7 +175,7 @@
         {
           id: "u_admin",
           nama: "Manto Nababan",
-          nip: "199205242022211006",
+          nip: "198801012015011001",
           email: "nababanmanto46@gmail.com",
           pass: "Kecipir01",
           sekolahId: "sch_1",
@@ -243,7 +244,8 @@
 
       const loadDB = () => {
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
+          let raw = "";
+          try { raw = localStorage.getItem(STORAGE_KEY) || ""; } catch (e) { raw = memoryFallback.raw || ""; }
           if (!raw) return defaultDB();
           const parsed = JSON.parse(raw);
           const base = defaultDB();
@@ -264,7 +266,11 @@
 
       const db = loadDB();
       const saveDB = () => {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+        try {
+          const serialized = JSON.stringify(db);
+          memoryFallback.raw = serialized;
+          try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+        } catch (e) {}
         try {
           if (window.__cloudSync && window.__cloudSync.enabled && typeof window.__cloudSync.save === "function") {
             window.__cloudSync.save(db);
@@ -682,6 +688,10 @@
           toast("Akun atau password salah! Silakan periksa kembali email dan sandi Anda.");
           return;
         }
+        if (found.jabatan !== "Admin" && found.status !== "verified") {
+          toast("Akun Anda masih menunggu verifikasi Admin. Silakan hubungi Admin.");
+          return;
+        }
         state.user = found;
         db.activeSchoolId = found.sekolahId || db.activeSchoolId;
         state.page = "dashboard";
@@ -723,21 +733,21 @@
           tugas: tugasFinal,
           tugasManual: manualName,
           manualMode: d.manualMode || "siswa",
-          status: "verified",
+          status: "pending",
           selfie: d.selfie || ""
         };
         db.users.push(newUser);
-        pushNotif("masuk", "👤 Akun Baru Terdaftar", `${newUser.nama} (${newUser.jabatan}) aktif & siap pakai.`);
+        pushNotif("masuk", "⏳ Menunggu Verifikasi Admin", `${newUser.nama} (${newUser.jabatan}) mendaftar & menunggu verifikasi Admin.`);
         saveDB();
         state.authTab = "login";
-        state.loginDraft = { id: newUser.email, pass: newUser.pass };
+        state.loginDraft = { id: "", pass: "" };
         state.regDraft = {
           nama: "", nip: "", email: "", pass: "",
           sekolahId: db.activeSchoolId,
           jabatan: "Guru Kelas", kelas: "1", rombel: "A",
           mapel: "Bahasa Inggris", tugas: [], tugasManual: "", manualMode: "siswa", selfie: ""
         };
-        toast("Pendaftaran berhasil! Akun langsung aktif.");
+        toast("Pendaftaran terkirim! Akun harus diverifikasi oleh Admin sebelum bisa login.");
         render();
       };
 
@@ -1511,7 +1521,14 @@
 
         document.getElementById("btnMenuToggle")?.addEventListener("click", () => { state.sidebarOpen = !state.sidebarOpen; render(); });
         document.getElementById("sidebarBackdrop")?.addEventListener("click", () => { state.sidebarOpen = false; render(); });
-        document.getElementById("btnLogout")?.addEventListener("click", () => { stopCamera(); state.user = null; state.sidebarOpen = false; render(); });
+        document.getElementById("btnLogout")?.addEventListener("click", () => {
+          stopCamera();
+          saveDB();
+          state.user = null;
+          state.sidebarOpen = false;
+          state.loginDraft = { id: "", pass: "" };
+          render();
+        });
         document.getElementById("btnNotif")?.addEventListener("click", () => { state.notifOpen = !state.notifOpen; db.notifs.forEach(n => n.read = true); saveDB(); render(); });
         document.getElementById("btnClearNotif")?.addEventListener("click", () => { db.notifs = []; saveDB(); state.notifOpen = false; render(); });
 
@@ -1758,6 +1775,7 @@
       };
 
       window.render = render;
+      window.addEventListener("beforeunload", () => { saveDB(); });
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render);
       else render();
     })();

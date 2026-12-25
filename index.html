@@ -708,6 +708,12 @@
           toast("Lengkapi Nama, Email/Username, dan Password!");
           return;
         }
+        if (!d.selfie) {
+          state.cameraError = "Pendaftaran gagal: wajib mengambil/mengirim foto selfie terverifikasi AI.";
+          toast(state.cameraError);
+          render();
+          return;
+        }
         if (db.users.some(u => u.email.toLowerCase() === d.email.toLowerCase())) {
           toast("Email / Username sudah terdaftar!");
           return;
@@ -870,7 +876,7 @@
                   <div class="border border-cyan-500/30 rounded-xl p-3 bg-slate-950/60 space-y-2">
                     <div class="flex items-center justify-between gap-2">
                       <div>
-                        <p class="font-bold text-cyan-300">Foto Selfie Pendaftar</p>
+                        <p class="font-bold text-cyan-300">Foto Selfie Pendaftar <span class="text-rose-400">*Wajib</span></p>
                         <p id="camStatus" class="text-[11px] text-slate-400">${esc(state.cameraStatus || "Kamera HD + Verifikasi Wajah AI")}</p>
                       </div>
                       <button type="button" id="btnStartCam" class="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 font-extrabold">📸 Kamera</button>

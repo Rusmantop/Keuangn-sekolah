@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="app-version" content="5.0.9" />
+  <meta name="app-version" content="5.2.0" />
   <meta name="theme-color" content="#082f49" />
   <link rel="icon" type="image/png" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
   <link rel="apple-touch-icon" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
@@ -54,6 +54,8 @@
     .sidebar-collapsed .cat-arrow { display: none !important; }
     .sidebar-collapsed .nav-btn { justify-content: center; padding-left: 0.5rem; padding-right: 0.5rem; }
     .print-only { display: none; }
+    .sig-space { height: 72px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+    .sig-space img { max-height: 66px; max-width: 170px; object-fit: contain; }
     @page { size: A4 landscape; margin: 12mm; }
     @media print {
       html, body, body.light-mode {
@@ -65,7 +67,7 @@
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
-      .no-print, #sidebar, #toast, #authScreen, header, #modalOverlay { display: none !important; }
+      .no-print, #sidebar, #toast, #authScreen, header, #modalOverlay, .screen-sign-block { display: none !important; }
       .print-only { display: block !important; }
       #mainContent { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
       .print-card, .glass, .neon-border { background: #ffffff !important; color: #000000 !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
@@ -77,8 +79,9 @@
       th, td { border: 1px solid #000000 !important; padding: 6px 8px !important; text-align: left !important; background: #ffffff !important; }
       .print-header { display: flex !important; align-items: center !important; justify-content: space-between !important; border-bottom: 2px solid #000000 !important; padding-bottom: 8px !important; margin-bottom: 12px !important; }
       .print-header img { width: 62px !important; height: 62px !important; object-fit: contain !important; }
-      .print-sign { display: flex !important; justify-content: space-between !important; margin-top: 28px !important; page-break-inside: avoid; }
-      .print-sign > div { width: 35% !important; text-align: center !important; }
+      .print-kop-img { width: 100% !important; max-height: 115px !important; object-fit: contain !important; display: block !important; }
+      .print-sign { display: flex !important; justify-content: space-between !important; margin-top: 20px !important; page-break-inside: avoid; }
+      .print-sign > div { width: 42% !important; text-align: center !important; }
     }
   </style>
 </head>
@@ -96,6 +99,11 @@
       const LOGO_TUT_WURI = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
       const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/";
       const DEFAULT_SCHOOL = "SD Negeri Kecipir 01";
+      const DEFAULT_SCHOOLS = [
+        "SD Negeri Kecipir 01",
+        "SD Negeri Randusari 02",
+        "SD Negeri Karangdempel 02"
+      ];
 
       const manualFirebaseConfig = window.__firebase_config || { apiKey: "AIzaSyDbmt0JsDKyDRUBi3cj2kC6QoOHFyYjFOw",
   authDomain: "keuangan-sekolah-c8812.firebaseapp.com",
@@ -157,17 +165,50 @@
         } catch (e) {}
       }
 
+      function parseRupiahDigits(val) {
+        const digits = String(val ?? "").replace(/\D/g, "");
+        return digits ? Number(digits) : 0;
+      }
+
+      function formatRupiahDot(num) {
+        const n = Math.max(0, Math.round(Number(num || 0)));
+        return "Rp " + n.toLocaleString("id-ID");
+      }
+
+      // Urutan wajib PPG: Kepala Sekolah -> Guru Kelas 1..6 -> Guru Mapel -> Staf/Tendik -> Admin
+      function roleSortRank(user) {
+        const role = String(user?.role || "");
+        const kelas = String(user?.kelas || "");
+        if (role === "Kepala Sekolah") return 1;
+        if (role === "Guru Kelas") {
+          const m = kelas.match(/([1-6])/);
+          const kNum = m ? Number(m[1]) : 9;
+          return 10 + kNum;
+        }
+        if (role === "Guru Mapel") return 20;
+        if (role === "Staf / Tendik") return 30;
+        if (role === "Admin") return 40;
+        return 50;
+      }
+
       function makeDefaultDB() {
         const ym = new Date().toISOString().slice(0, 7);
         return {
           schoolName: DEFAULT_SCHOOL,
-          schools: [DEFAULT_SCHOOL],
+          schools: [...DEFAULT_SCHOOLS],
           schoolLogo: LOGO_TUT_WURI,
+          dinasLogo: LOGO_TUT_WURI,
+          kopSuratImg: "",
+          useKopGambar: false,
+          kopInstansi: "PEMERINTAH KABUPATEN BREBES\nDINAS PENDIDIKAN PEMUDA DAN OLAHRAGA",
+          kopAlamat: "Jl. Raya Kecipir, Kec. Losari, Kab. Brebes, Jawa Tengah",
           kepsek: "Kepala Sekolah",
           nipKepsek: "-",
+          kepsekSignature: "",
           tahunAjaran: "2026/2027",
           updateUrl: "https://github.com/Rusmantop/Keuangn-sekolah/releases/download/simkeu-v31/SIMKEU-Sekolah.apk",
           autoCheckUpdate: true,
+          ppgDefaultNominal: 100000,
           users: [
             {
               id: "usr-admin-1",
@@ -182,6 +223,7 @@
               tugas: ["Administrator Utama", ...TUGAS_LIST.map(t => t.tugas)],
               status: "active",
               selfie: "",
+              signature: "",
               createdAt: new Date().toISOString()
             }
           ],
@@ -219,8 +261,7 @@
             { id: "k-6", kas: "ppg", tanggal: `${ym}-15`, kelas: "Umum / Sekolah", uraian: "Iuran Rutin PPG", jenis: "Masuk", nominal: 600000, keterangan: "Iuran PPG" }
           ],
           ppg: [
-            { id: "ppg-1", nama: "Manto Nababan", bulan: [true,true,true,true,true,true,false,false,false,false,false,false] },
-            { id: "ppg-2", nama: "Rina Kusuma", bulan: [true,true,true,true,false,false,false,false,false,false,false,false] }
+            { id: "ppg-1", nama: "Manto Nababan", jabatan: "Admin / Operator", nominal: 100000, bulan: [true,true,true,true,true,true,false,false,false,false,false,false] }
           ],
           archives: [
             { bulan: ym, oleh: "Manto Nababan", waktu: new Date().toLocaleString("id-ID"), validasi: "Menunggu Validasi", catatanKepsek: "" }
@@ -247,15 +288,23 @@
               const def = makeDefaultDB();
               const merged = { ...def, ...parsed };
               if (!Array.isArray(merged.users) || merged.users.length === 0) merged.users = def.users;
-              if (!Array.isArray(merged.schools) || merged.schools.length === 0) merged.schools = [merged.schoolName || DEFAULT_SCHOOL];
+              if (!Array.isArray(merged.schools) || merged.schools.length === 0) merged.schools = [...DEFAULT_SCHOOLS];
+              else DEFAULT_SCHOOLS.forEach(s => { if (!merged.schools.includes(s)) merged.schools.push(s); });
               if (!Array.isArray(merged.students) || merged.students.length === 0) merged.students = def.students;
               if (!Array.isArray(merged.items) || merged.items.length === 0) merged.items = def.items;
               if (!Array.isArray(merged.transactions) || merged.transactions.length === 0) merged.transactions = def.transactions;
               if (!Array.isArray(merged.kasTransactions) || merged.kasTransactions.length === 0) merged.kasTransactions = def.kasTransactions;
-              if (!Array.isArray(merged.ppg) || merged.ppg.length === 0) merged.ppg = def.ppg;
+              if (!Array.isArray(merged.ppg)) merged.ppg = def.ppg;
               if (!Array.isArray(merged.archives)) merged.archives = def.archives;
               if (!merged.posCatalog || typeof merged.posCatalog !== "object") merged.posCatalog = def.posCatalog;
               if (!merged.schoolLogo) merged.schoolLogo = LOGO_TUT_WURI;
+              if (!merged.dinasLogo) merged.dinasLogo = LOGO_TUT_WURI;
+              if (typeof merged.kopSuratImg !== "string") merged.kopSuratImg = "";
+              if (typeof merged.useKopGambar !== "boolean") merged.useKopGambar = false;
+              if (!merged.kopInstansi) merged.kopInstansi = def.kopInstansi;
+              if (!merged.kopAlamat) merged.kopAlamat = def.kopAlamat;
+              if (typeof merged.kepsekSignature !== "string") merged.kepsekSignature = "";
+              if (!Number.isFinite(Number(merged.ppgDefaultNominal))) merged.ppgDefaultNominal = 100000;
               if (!merged.users.some(u => (u.email || "").toLowerCase() === "nababanmanto46@gmail.com")) merged.users.unshift(def.users[0]);
               merged.users = merged.users.filter(u => (u.email || "").toLowerCase() !== "admin");
               memoryDB = merged;
@@ -281,6 +330,64 @@
             }, { merge: true }).catch(() => {});
           } catch (e) {}
         }
+      }
+
+      function syncPPGWithAccounts(force = false) {
+        const schoolUsers = db.users
+          .filter(u => !u.sekolah || u.sekolah === db.schoolName || u.role === "Admin")
+          .slice()
+          .sort((a, b) => roleSortRank(a) - roleSortRank(b) || String(a.nama).localeCompare(String(b.nama)));
+
+        const defaultNom = Number(db.ppgDefaultNominal || 100000);
+        const existingMap = new Map();
+        (db.ppg || []).forEach(row => {
+          const key = (row.userId || row.nama || "").toLowerCase().trim();
+          if (key) existingMap.set(key, row);
+        });
+
+        const synced = [];
+        const seen = new Set();
+
+        schoolUsers.forEach((u, idx) => {
+          const uKey = (u.id || u.nama || "").toLowerCase().trim();
+          const nKey = (u.nama || "").toLowerCase().trim();
+          const prev = existingMap.get(uKey) || existingMap.get(nKey);
+          const jabatan = u.role === "Guru Kelas" && u.kelas && u.kelas !== "Semua" && u.kelas !== "-"
+            ? `${u.role} (${u.kelas})`
+            : u.mapel
+              ? `${u.role} - ${u.mapel}`
+              : u.stafBagian
+                ? `${u.role} - ${u.stafBagian}`
+                : u.role;
+          synced.push({
+            id: prev?.id || `ppg-u-${u.id || idx}`,
+            userId: u.id,
+            nama: u.nama,
+            jabatan,
+            nominal: prev && Number.isFinite(Number(prev.nominal)) ? Number(prev.nominal) : defaultNom,
+            bulan: Array.isArray(prev?.bulan) && prev.bulan.length === 12 ? prev.bulan.slice(0, 12) : Array(12).fill(false)
+          });
+          seen.add(nKey);
+        });
+
+        if (!force) {
+          (db.ppg || []).forEach(row => {
+            const nKey = (row.nama || "").toLowerCase().trim();
+            if (nKey && !seen.has(nKey)) {
+              synced.push({
+                id: row.id || "ppg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
+                userId: row.userId || "",
+                nama: row.nama,
+                jabatan: row.jabatan || "Anggota",
+                nominal: Number.isFinite(Number(row.nominal)) ? Number(row.nominal) : defaultNom,
+                bulan: Array.isArray(row.bulan) && row.bulan.length === 12 ? row.bulan.slice(0, 12) : Array(12).fill(false)
+              });
+            }
+          });
+        }
+
+        db.ppg = synced;
+        saveDB();
       }
 
       function getCurrentUser() {
@@ -323,6 +430,10 @@
       let autoUpdateBanner = null;
       let autoCheckDone = false;
       let draftSchoolLogo = "";
+      let draftDinasLogo = "";
+      let draftKopImg = "";
+      let draftKepsekSig = "";
+      let draftUserSig = "";
 
       let faceApiLoaded = false;
       let livenessInterval = null;
@@ -330,8 +441,9 @@
 
       const esc = (str) => String(str ?? "")
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      const rp = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
+      const rp = (n) => formatRupiahDot(n);
       const getLogoSrc = () => (db && db.schoolLogo) || LOGO_TUT_WURI;
+      const getDinasLogoSrc = () => (db && db.dinasLogo) || LOGO_TUT_WURI;
 
       let toastTimer = null;
       function toast(msg) {
@@ -360,33 +472,57 @@
       }
 
       function printHeaderBlock(judul) {
+        if (db.useKopGambar && db.kopSuratImg) {
+          return `
+            <div class="print-only" style="border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px;">
+              <img src="${esc(db.kopSuratImg)}" alt="Kop Surat Resmi" class="print-kop-img" />
+              <div style="text-align:center;margin-top:4px;">
+                <div class="print-label">${esc(judul)}</div>
+                <div>Tahun Ajaran ${esc(db.tahunAjaran)} • Dicetak: ${new Date().toLocaleDateString("id-ID")}</div>
+              </div>
+            </div>
+          `;
+        }
+        const instansiLines = String(db.kopInstansi || "DINAS PENDIDIKAN").split("\n").map(l => `<div style="font-size:12pt;font-weight:700;">${esc(l)}</div>`).join("");
         return `
           <div class="print-only print-header">
-            <img src="${esc(getLogoSrc())}" alt="Logo Sekolah" />
-            <div style="text-align:center;flex:1;">
+            <img src="${esc(getDinasLogoSrc())}" alt="Logo Dinas" />
+            <div style="text-align:center;flex:1;padding:0 8px;">
+              ${instansiLines}
               <div class="print-label">${esc(db.schoolName)}</div>
-              <div class="print-label">${esc(judul)}</div>
+              <div style="font-size:11pt;">${esc(db.kopAlamat || "")}</div>
+              <div class="print-label" style="margin-top:4px;">${esc(judul)}</div>
               <div>Tahun Ajaran ${esc(db.tahunAjaran)} • Dicetak: ${new Date().toLocaleDateString("id-ID")}</div>
             </div>
-            <div style="width:62px;"></div>
+            <img src="${esc(getLogoSrc())}" alt="Logo Sekolah" />
           </div>
         `;
       }
 
-      function printSignBlock() {
+      function signBlockHtml(isPrintOnly = false) {
+        const kepsekSig = db.kepsekSignature ? `<img src="${esc(db.kepsekSignature)}" alt="TTD Kepala Sekolah" />` : `<span style="color:#64748b;font-size:11px;">(Spasi TTD Kepala Sekolah)</span>`;
+        const userSig = (currentUser && currentUser.signature) ? `<img src="${esc(currentUser.signature)}" alt="TTD Petugas" />` : `<span style="color:#64748b;font-size:11px;">(Spasi TTD Petugas)</span>`;
         return `
-          <div class="print-only print-sign">
-            <div>
-              <p>Mengetahui,</p><p>Kepala Sekolah</p><br/><br/><br/>
-              <p><b>${esc(db.kepsek)}</b></p><p>NIP. ${esc(db.nipKepsek)}</p>
+          <div class="${isPrintOnly ? "print-only print-sign" : "screen-sign-block flex justify-between gap-4 pt-4 border-t border-slate-700/70 text-xs text-slate-200"}">
+            <div style="width:45%;text-align:center;">
+              <p>Mengetahui,</p>
+              <p class="font-bold">Kepala Sekolah</p>
+              <div class="sig-space">${kepsekSig}</div>
+              <p class="font-bold underline">${esc(db.kepsek)}</p>
+              <p class="text-slate-400">NIP. ${esc(db.nipKepsek)}</p>
             </div>
-            <div>
-              <p>Petugas Keuangan,</p><p>&nbsp;</p><br/><br/><br/>
-              <p><b>${esc(currentUser ? currentUser.nama : "")}</b></p>
+            <div style="width:45%;text-align:center;">
+              <p>Petugas Keuangan,</p>
+              <p class="font-bold">${esc(currentUser ? currentUser.role : "Petugas")}</p>
+              <div class="sig-space">${userSig}</div>
+              <p class="font-bold underline">${esc(currentUser ? currentUser.nama : "")}</p>
+              <p class="text-slate-400">NIP. ${esc((currentUser && currentUser.nip) || "-")}</p>
             </div>
           </div>
         `;
       }
+
+      function printSignBlock() { return signBlockHtml(true); }
 
       function openPrintableHtmlModal(printHtml) {
         const modal = document.getElementById("modalOverlay");
@@ -421,7 +557,7 @@
           return;
         }
         const clone = main.cloneNode(true);
-        clone.querySelectorAll(".no-print").forEach(el => el.remove());
+        clone.querySelectorAll(".no-print, .screen-sign-block").forEach(el => el.remove());
 
         const printHtml = `<!DOCTYPE html>
 <html lang="id">
@@ -435,6 +571,7 @@
     .print-only { display: block !important; }
     .print-header { display: flex !important; align-items: center; justify-content: space-between; border-bottom: 2px solid #000000; padding-bottom: 8px; margin-bottom: 12px; }
     .print-header img { width: 62px; height: 62px; object-fit: contain; }
+    .print-kop-img { width: 100%; max-height: 115px; object-fit: contain; display: block; }
     h1, h2, h3, .print-label, th, thead th { font-family: "Times New Roman", Times, serif; font-size: 14pt; font-weight: 700; color: #000000; margin: 4px 0; }
     p, td, span, div, li, label, b { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #000000; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
@@ -442,8 +579,10 @@
     th, td { border: 1px solid #000000; padding: 6px 8px; text-align: left; background: #ffffff; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
     .grid > div, .grid > button { border: 1px solid #000000; padding: 8px; text-align: left; background: #ffffff; }
-    .print-sign { display: flex !important; justify-content: space-between; margin-top: 28px; page-break-inside: avoid; }
-    .print-sign > div { width: 36%; text-align: center; }
+    .sig-space { height: 72px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+    .sig-space img { max-height: 66px; max-width: 170px; object-fit: contain; }
+    .print-sign { display: flex !important; justify-content: space-between; margin-top: 20px; page-break-inside: avoid; }
+    .print-sign > div { width: 42%; text-align: center; }
   </style>
 </head>
 <body>${clone.innerHTML}</body>
@@ -721,14 +860,8 @@
           const regKelas = document.getElementById("regKelas");
           const regRombel = document.getElementById("regRombel");
           document.getElementById("regKelasRombelWrap")?.classList.toggle("hidden", hideKelasRombel);
-          if (regKelas) {
-            if (isMapel) regKelas.value = "Semua";
-            regKelas.disabled = isMapel;
-          }
-          if (regRombel) {
-            if (isMapel) regRombel.value = "Semua";
-            regRombel.disabled = isMapel;
-          }
+          if (regKelas) { if (isMapel) regKelas.value = "Semua"; regKelas.disabled = isMapel; }
+          if (regRombel) { if (isMapel) regRombel.value = "Semua"; regRombel.disabled = isMapel; }
         };
         document.getElementById("regRole")?.addEventListener("change", syncRoleSubfield);
         syncRoleSubfield();
@@ -739,14 +872,8 @@
           const arrow = document.getElementById("regTugasArrow");
           if (arrow) arrow.textContent = regTugasOpen ? "▲" : "▼";
         });
-        document.getElementById("toggleLoginPass")?.addEventListener("click", () => {
-          const inp = document.getElementById("loginPass");
-          if (inp) inp.type = inp.type === "password" ? "text" : "password";
-        });
-        document.getElementById("toggleRegPass")?.addEventListener("click", () => {
-          const inp = document.getElementById("regPass");
-          if (inp) inp.type = inp.type === "password" ? "text" : "password";
-        });
+        document.getElementById("toggleLoginPass")?.addEventListener("click", () => { const inp = document.getElementById("loginPass"); if (inp) inp.type = inp.type === "password" ? "text" : "password"; });
+        document.getElementById("toggleRegPass")?.addEventListener("click", () => { const inp = document.getElementById("regPass"); if (inp) inp.type = inp.type === "password" ? "text" : "password"; });
         document.getElementById("loginForm")?.addEventListener("submit", (e) => {
           e.preventDefault();
           const email = (document.getElementById("loginEmail")?.value || "").trim().toLowerCase();
@@ -756,6 +883,7 @@
           if (user.status === "pending") return toast("Akun menunggu verifikasi Admin!");
           if (user.status === "rejected") return toast("Akun ditolak oleh Admin.");
           currentUser = user; setCurrentUser(user); currentPage = "dashboard";
+          syncPPGWithAccounts(false);
           renderApp(); toast(`Selamat datang, ${user.nama}!`); checkRemoteUpdateSilent();
         });
 
@@ -843,9 +971,10 @@
             sekolah, role, mapel, stafBagian, kepsekMode,
             kelas: hideKelasRombel ? "-" : (isMapel ? "Semua" : (document.getElementById("regKelas")?.value || "Semua")),
             rombel: hideKelasRombel ? "-" : (isMapel ? "Semua" : (document.getElementById("regRombel")?.value || "Semua")),
-            tugas, status: "pending", selfie: regSelfie, livenessVerified: regLiveness, createdAt: new Date().toISOString()
+            tugas, status: "pending", selfie: regSelfie, signature: "", livenessVerified: regLiveness, createdAt: new Date().toISOString()
           };
           db.users.push(newUser);
+          syncPPGWithAccounts(false);
           const detailRole = mapel ? `${role} - ${mapel}` : stafBagian ? `${role} - ${stafBagian}` : kepsekMode ? `${role} (${kepsekMode})` : role;
           pushNotif("warning", "Akun Baru Menunggu Verifikasi", `${newUser.nama} (${detailRole} - ${sekolah}) menunggu persetujuan Admin.`);
           saveDB();
@@ -881,6 +1010,7 @@
             { id: "rekap", label: "Rekap & Arsip Bulanan", icon: "🗂️" }
           ]},
           { key: "sistem", title: "Sistem", items: [
+            { id: "profil", label: "Profil & TTD Akun", icon: "✍️" },
             ...(hasAdminLikeView ? [{ id: "verifikasi", label: "Verifikasi Akun", icon: "✅" }, ...(isAdmin ? [{ id: "pengaturan", label: "Pengaturan Sekolah", icon: "⚙️" }] : [])] : []),
             { id: "pembaharuan", label: "Pembaharuan (Vercel)", icon: "🔄" }
           ]}
@@ -1023,10 +1153,57 @@
         if (currentPage === "operator") return renderKas(main, "operator", "Operator Satpendik");
         if (currentPage === "ppg") return renderPPG(main);
         if (currentPage === "rekap") return renderRekap(main);
+        if (currentPage === "profil") return renderProfil(main);
         if (currentPage === "verifikasi") return renderVerifikasi(main);
         if (currentPage === "pengaturan") return renderPengaturan(main);
         if (currentPage === "pembaharuan") return renderPembaharuan(main);
         return renderDashboard(main);
+      }
+
+      function renderProfil(main) {
+        const sigSrc = draftUserSig || currentUser.signature || "";
+        main.innerHTML = `
+          <div class="glass neon-border rounded-2xl p-4 sm:p-5 space-y-4 max-w-2xl">
+            <div class="space-y-1">
+              <h2 class="text-lg font-black text-cyan-300">✍️ Profil &amp; Upload Tanda Tangan Akun</h2>
+              <p class="text-xs text-slate-300">Upload tanda tangan Anda (Guru / Staf / Kepala Sekolah / Admin) agar otomatis tampil pada spasi tanda tangan cetakan.</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-700/60 text-xs space-y-1">
+              <p><b>Nama:</b> ${esc(currentUser.nama)}</p>
+              <p><b>Role:</b> ${esc(currentUser.role)}${currentUser.mapel ? ` - ${esc(currentUser.mapel)}` : currentUser.stafBagian ? ` - ${esc(currentUser.stafBagian)}` : ""}</p>
+              <p><b>Sekolah:</b> ${esc(currentUser.sekolah || db.schoolName)}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-950/70 border border-cyan-500/30 space-y-3">
+              <p class="text-xs font-extrabold text-cyan-300">Tanda Tangan Digital Akun</p>
+              <div class="sig-space bg-white rounded-xl border border-slate-600 p-2">
+                ${sigSrc ? `<img id="userSigPreview" src="${esc(sigSrc)}" alt="TTD Akun" />` : `<span id="userSigPlaceholder" class="text-slate-500 text-xs">Belum ada tanda tangan diupload</span>`}
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <label class="px-3.5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
+                  📤 Upload TTD Akun <input id="inpUserSig" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="btnClearUserSig" class="px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-rose-300 font-bold text-xs">Hapus TTD</button>
+                <button type="button" id="btnSaveUserSig" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Simpan TTD Akun</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById("inpUserSig")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => { draftUserSig = String(ev.target.result || ""); renderProfil(main); toast("TTD dipilih. Klik Simpan TTD Akun."); };
+          reader.readAsDataURL(file);
+        });
+        document.getElementById("btnClearUserSig")?.addEventListener("click", () => { draftUserSig = "CLEAR"; renderProfil(main); });
+        document.getElementById("btnSaveUserSig")?.addEventListener("click", () => {
+          const finalSig = draftUserSig === "CLEAR" ? "" : (draftUserSig || currentUser.signature || "");
+          currentUser.signature = finalSig;
+          const u = db.users.find(x => x.id === currentUser.id);
+          if (u) u.signature = finalSig;
+          draftUserSig = "";
+          saveDB(); renderProfil(main); toast("Tanda tangan akun berhasil disimpan.");
+        });
       }
 
       function renderDashboard(main) {
@@ -1320,13 +1497,7 @@
                   </tbody>
                 </table>
               </div>
-              <div class="text-center text-xs text-slate-200 pt-2 space-y-0.5">
-                <p>Kec. Losari, ${new Date().toISOString().slice(0, 10)}</p>
-                <p>Mengetahui,</p>
-                <p class="font-bold">Kepala Sekolah</p>
-                <p class="pt-4 font-bold underline">${esc(db.kepsek)}</p>
-                <p class="text-slate-400">NIP. ${esc(db.nipKepsek)}</p>
-              </div>
+              ${signBlockHtml(false)}
             </div>
           </div>
           ${printSignBlock()}
@@ -1427,27 +1598,17 @@
                   </table>
                 </div>
                 <div class="flex justify-between items-center pt-2 border-t border-slate-700 text-sm font-black text-amber-300"><span>SALDO TABUNGAN</span><span>${rp(masuk - keluar)}</span></div>
-                <div class="text-center text-xs text-slate-200 pt-2 space-y-0.5"><p>Kec. Losari, ${new Date().toISOString().slice(0, 10)}</p><p>Mengetahui,</p><p class="font-bold">Kepala Sekolah</p><p class="pt-4 font-bold underline">${esc(db.kepsek)}</p><p class="text-slate-400">NIP. ${esc(db.nipKepsek)}</p></div>
+                ${signBlockHtml(false)}
               </div>
             </div>
             ${printSignBlock()}
           `;
           let sIdx = 0;
-          const cycleStudent = (dir) => {
-            if (!db.students.length) return;
-            sIdx = (sIdx + dir + db.students.length) % db.students.length;
-            const inp = document.getElementById("tabNama");
-            if (inp) inp.value = db.students[sIdx].nama;
-          };
+          const cycleStudent = (dir) => { if (!db.students.length) return; sIdx = (sIdx + dir + db.students.length) % db.students.length; const inp = document.getElementById("tabNama"); if (inp) inp.value = db.students[sIdx].nama; };
           document.getElementById("btnTabUp")?.addEventListener("click", () => cycleStudent(-1));
           document.getElementById("btnTabDn")?.addEventListener("click", () => cycleStudent(1));
           document.getElementById("btnSendPosAdmin")?.addEventListener("click", () => { pushNotif("info", `Rekap ${meta.label}`, `${currentUser.nama} mengirim rekap ${meta.label} (${filterBulan}).`); toast(`Rekap ${meta.label} dikirim ke Admin & Arsip.`); });
-          const syncPosYM = () => {
-            const m = main.querySelector(".posFilterMonth")?.value || "12";
-            const y = main.querySelector(".posFilterYear")?.value || "2026";
-            filterBulan = `${y}-${m}`;
-            renderPos(main, posKey);
-          };
+          const syncPosYM = () => { filterBulan = `${main.querySelector(".posFilterYear")?.value || "2026"}-${main.querySelector(".posFilterMonth")?.value || "12"}`; renderPos(main, posKey); };
           main.querySelector(".posFilterMonth")?.addEventListener("change", syncPosYM);
           main.querySelector(".posFilterYear")?.addEventListener("change", syncPosYM);
           document.getElementById("btnPrintPos")?.addEventListener("click", triggerPrint);
@@ -1513,31 +1674,20 @@
                 </table>
               </div>
               <div class="flex justify-between items-center pt-2 border-t border-slate-700 text-sm font-black text-cyan-300"><span>TOTAL PENERIMAAN ${esc(meta.label.toUpperCase())}</span><span>${rp(masuk)}</span></div>
-              <div class="text-center text-xs text-slate-200 pt-2 space-y-0.5"><p>Kec. Losari, ${new Date().toISOString().slice(0, 10)}</p><p>Mengetahui,</p><p class="font-bold">Kepala Sekolah</p><p class="pt-4 font-bold underline">${esc(db.kepsek)}</p><p class="text-slate-400">NIP. ${esc(db.nipKepsek)}</p></div>
+              ${signBlockHtml(false)}
             </div>
           </div>
           ${printSignBlock()}
         `;
-
         const setTab = (mode) => { renderPos._tab = { ...(renderPos._tab || {}), [posKey]: mode }; renderPos(main, posKey); };
         document.getElementById("tabPosInput")?.addEventListener("click", () => setTab("input"));
         document.getElementById("tabPosBayar")?.addEventListener("click", () => setTab("bayar"));
         let pIdx = 0;
-        const cyclePosStudent = (dir) => {
-          if (!db.students.length) return;
-          pIdx = (pIdx + dir + db.students.length) % db.students.length;
-          const inp = document.getElementById("txKet");
-          if (inp) inp.value = db.students[pIdx].nama;
-        };
+        const cyclePosStudent = (dir) => { if (!db.students.length) return; pIdx = (pIdx + dir + db.students.length) % db.students.length; const inp = document.getElementById("txKet"); if (inp) inp.value = db.students[pIdx].nama; };
         document.getElementById("btnPosUp")?.addEventListener("click", () => cyclePosStudent(-1));
         document.getElementById("btnPosDn")?.addEventListener("click", () => cyclePosStudent(1));
         document.getElementById("btnSendPosAdmin")?.addEventListener("click", () => { pushNotif("info", `Rekap ${meta.label}`, `${currentUser.nama} mengirim rekap ${meta.label} (${filterBulan}).`); toast(`Rekap ${meta.label} dikirim ke Admin & Arsip.`); });
-        const syncPosYM = () => {
-          const m = main.querySelector(".posFilterMonth")?.value || "12";
-          const y = main.querySelector(".posFilterYear")?.value || "2026";
-          filterBulan = `${y}-${m}`;
-          renderPos(main, posKey);
-        };
+        const syncPosYM = () => { filterBulan = `${main.querySelector(".posFilterYear")?.value || "2026"}-${main.querySelector(".posFilterMonth")?.value || "12"}`; renderPos(main, posKey); };
         main.querySelector(".posFilterMonth")?.addEventListener("change", syncPosYM);
         main.querySelector(".posFilterYear")?.addEventListener("change", syncPosYM);
         document.getElementById("btnPrintPos")?.addEventListener("click", triggerPrint);
@@ -1548,17 +1698,11 @@
           db.posCatalog[posKey].push({ nama: document.getElementById("posItemNama").value.trim(), harga: Number(document.getElementById("posItemHarga").value || 0) });
           saveDB(); renderPos(main, posKey); toast("Item tarif ditambahkan.");
         });
-        document.getElementById("txItem")?.addEventListener("change", (e) => {
-          const opt = e.target.selectedOptions?.[0];
-          const h = opt ? Number(opt.getAttribute("data-harga") || 0) : 0;
-          const nom = document.getElementById("txNominal");
-          if (nom && h > 0 && !nom.value) nom.value = h;
-        });
+        document.getElementById("txItem")?.addEventListener("change", (e) => { const h = Number(e.target.selectedOptions?.[0]?.getAttribute("data-harga") || 0); const nom = document.getElementById("txNominal"); if (nom && h > 0 && !nom.value) nom.value = h; });
         document.getElementById("formPosTx")?.addEventListener("submit", (e) => {
           e.preventDefault();
           const sel = document.getElementById("txItem");
-          const opt = sel?.selectedOptions?.[0];
-          const hargaItem = opt ? Number(opt.getAttribute("data-harga") || 0) : 0;
+          const hargaItem = Number(sel?.selectedOptions?.[0]?.getAttribute("data-harga") || 0);
           const nominal = Number(document.getElementById("txNominal").value || 0);
           db.transactions.unshift({ id: "tx-" + Date.now(), pos: posKey, kelas: document.getElementById("txKelas").value, tanggal: document.getElementById("txTanggal").value, keterangan: document.getElementById("txKet").value.trim(), itemNama: sel?.value || "Default", hargaItem: hargaItem || nominal, jenis: "Masuk", nominal, statusBayar: "Lunas" });
           saveDB(); renderPos(main, posKey); toast("Pembayaran tersimpan.");
@@ -1615,18 +1759,13 @@
                 </table>
               </div>
               <div class="flex justify-between items-center pt-2 border-t border-slate-700 text-sm font-black text-cyan-300"><span>SALDO ${esc(title.toUpperCase())}</span><span>${rp(masuk - keluar)}</span></div>
-              <div class="text-center text-xs text-slate-200 pt-2 space-y-0.5"><p>Kec. Losari, ${new Date().toISOString().slice(0, 10)}</p><p>Mengetahui,</p><p class="font-bold">Kepala Sekolah</p><p class="pt-4 font-bold underline">${esc(db.kepsek)}</p><p class="text-slate-400">NIP. ${esc(db.nipKepsek)}</p></div>
+              ${signBlockHtml(false)}
             </div>
           </div>
           ${printSignBlock()}
         `;
         document.getElementById("btnSendKasAdmin")?.addEventListener("click", () => { pushNotif("info", `Rekap ${title}`, `${currentUser.nama} mengirim rekap ${title} (${filterBulan}).`); toast(`Rekap ${title} dikirim ke Admin & Arsip.`); });
-        const syncKasYM = () => {
-          const m = main.querySelector(".kasFilterMonth")?.value || "12";
-          const y = main.querySelector(".kasFilterYear")?.value || "2026";
-          filterBulan = `${y}-${m}`;
-          renderKas(main, key, title);
-        };
+        const syncKasYM = () => { filterBulan = `${main.querySelector(".kasFilterYear")?.value || "2026"}-${main.querySelector(".kasFilterMonth")?.value || "12"}`; renderKas(main, key, title); };
         main.querySelector(".kasFilterMonth")?.addEventListener("change", syncKasYM);
         main.querySelector(".kasFilterYear")?.addEventListener("change", syncKasYM);
         document.getElementById("btnPrintKas")?.addEventListener("click", triggerPrint);
@@ -1647,43 +1786,92 @@
       }
 
       function renderPPG(main) {
+        syncPPGWithAccounts(false);
+        const totalNominal = db.ppg.reduce((sum, m) => sum + Number(m.nominal || 0), 0);
+        const totalTerkumpul = db.ppg.reduce((sum, m) => {
+          const paidMonths = Array.isArray(m.bulan) ? m.bulan.filter(Boolean).length : 0;
+          return sum + paidMonths * Number(m.nominal || 0);
+        }, 0);
+
         main.innerHTML = `
           ${printHeaderBlock("REKAP IURAN PPG (BULAN 1 – 12)")}
           <div class="glass neon-border rounded-2xl p-4 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-base font-black text-fuchsia-300">🧾 Iuran PPG (B1–B12)</h2>
+              <div>
+                <h2 class="text-base font-black text-fuchsia-300">🧾 Iuran PPG (B1–B12)</h2>
+                <p class="text-xs text-slate-300">Urutan otomatis: Kepsek → Guru Kelas 1–6 → Guru Mapel → Staf/Tendik • Total Nominal/Bulan: <b class="text-emerald-300">${rp(totalNominal)}</b> • Terkumpul: <b class="text-cyan-300">${rp(totalTerkumpul)}</b></p>
+              </div>
               <div class="no-print flex flex-wrap gap-2">
+                <button type="button" id="btnSyncPPG" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-cyan-500/40 text-cyan-200 font-bold text-xs">🔄 Sinkron Akun</button>
                 <button type="button" id="btnExportPPG" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">📊 Excel</button>
                 <button type="button" id="btnPrintPPG" class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">🖨️ Cetak A4</button>
               </div>
             </div>
-            <form id="formAddPPG" class="no-print flex gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
-              <input id="ppgNama" type="text" required placeholder="Nama Anggota PPG" class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-              <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">+ Tambah Anggota</button>
-            </form>
+
+            <div class="no-print flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
+              <label class="text-xs font-bold text-cyan-200">Nominal Massal (Rp):</label>
+              <input id="ppgBulkNominal" type="text" inputmode="numeric" value="${esc(rp(db.ppgDefaultNominal || 100000))}" class="w-40 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300" />
+              <button type="button" id="btnApplyBulkPPG" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Terapkan ke Semua</button>
+            </div>
+
             <div class="overflow-x-auto">
               <table class="w-full text-xs text-left border-collapse">
-                <thead><tr class="border-b border-slate-700 text-cyan-200"><th class="p-2">Nama</th>${Array.from({ length: 12 }, (_, i) => `<th class="p-2">B${i + 1}</th>`).join("")}</tr></thead>
+                <thead>
+                  <tr class="border-b border-slate-700 text-cyan-200">
+                    <th class="p-2">No</th>
+                    <th class="p-2">Nama / Jabatan</th>
+                    <th class="p-2">Nominal (Edit)</th>
+                    ${Array.from({ length: 12 }, (_, i) => `<th class="p-2">B${i + 1}</th>`).join("")}
+                  </tr>
+                </thead>
                 <tbody>
-                  ${db.ppg.length === 0 ? `<tr><td colspan="13" class="p-4 text-center text-slate-400">Belum ada data anggota PPG.</td></tr>` : db.ppg.map((m, idx) => `
+                  ${db.ppg.length === 0 ? `<tr><td colspan="15" class="p-4 text-center text-slate-400">Belum ada data anggota PPG.</td></tr>` : db.ppg.map((m, idx) => `
                     <tr class="border-b border-slate-800/80">
-                      <td class="p-2 font-bold">${esc(m.nama)}</td>
+                      <td class="p-2">${idx + 1}</td>
+                      <td class="p-2">
+                        <div class="font-bold">${esc(m.nama)}</div>
+                        <div class="text-[10px] text-slate-400">${esc(m.jabatan || "")}</div>
+                      </td>
+                      <td class="p-2">
+                        <input type="text" inputmode="numeric" data-idx="${idx}" value="${esc(rp(m.nominal || 0))}" class="ppg-nom-input w-32 px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-xs font-bold text-emerald-300" />
+                      </td>
                       ${Array.from({ length: 12 }, (_, i) => `<td class="p-2 text-center"><button type="button" data-idx="${idx}" data-b="${i}" class="toggle-ppg px-1.5 py-0.5 rounded ${m.bulan?.[i] ? "bg-emerald-500 text-slate-950 font-black" : "bg-slate-800 text-slate-400"}">${m.bulan?.[i] ? "✓" : "-"}</button></td>`).join("")}
                     </tr>
                   `).join("")}
                 </tbody>
               </table>
             </div>
+            ${signBlockHtml(false)}
           </div>
           ${printSignBlock()}
         `;
+
         document.getElementById("btnPrintPPG")?.addEventListener("click", triggerPrint);
-        document.getElementById("btnExportPPG")?.addEventListener("click", () => exportRowsToExcel("Iuran_PPG.xlsx", "PPG", ["Nama", ...Array.from({ length: 12 }, (_, i) => `B${i+1}`)], db.ppg.map(m => [m.nama, ...Array.from({ length: 12 }, (_, i) => m.bulan?.[i] ? "Lunas" : "-")])));
-        document.getElementById("formAddPPG")?.addEventListener("submit", (e) => {
-          e.preventDefault();
-          db.ppg.push({ id: "ppg-" + Date.now(), nama: document.getElementById("ppgNama").value.trim(), bulan: Array(12).fill(false) });
-          saveDB(); renderPPG(main); toast("Anggota PPG ditambahkan.");
+        document.getElementById("btnSyncPPG")?.addEventListener("click", () => { syncPPGWithAccounts(false); renderPPG(main); toast("Daftar PPG disinkronkan dengan akun terdaftar."); });
+        document.getElementById("btnExportPPG")?.addEventListener("click", () => exportRowsToExcel("Iuran_PPG.xlsx", "PPG", ["No","Nama","Jabatan","Nominal", ...Array.from({ length: 12 }, (_, i) => `B${i+1}`)], db.ppg.map((m, i) => [i+1, m.nama, m.jabatan || "", Number(m.nominal || 0), ...Array.from({ length: 12 }, (_, b) => m.bulan?.[b] ? "Lunas" : "-")])));
+
+        const bulkInp = document.getElementById("ppgBulkNominal");
+        bulkInp?.addEventListener("input", (e) => {
+          const val = parseRupiahDigits(e.target.value);
+          e.target.value = formatRupiahDot(val);
         });
+        document.getElementById("btnApplyBulkPPG")?.addEventListener("click", () => {
+          const val = parseRupiahDigits(bulkInp?.value || "0");
+          db.ppgDefaultNominal = val;
+          db.ppg.forEach(m => { m.nominal = val; });
+          saveDB(); renderPPG(main); toast(`Nominal PPG semua anggota diubah menjadi ${formatRupiahDot(val)}.`);
+        });
+
+        document.querySelectorAll(".ppg-nom-input").forEach(inp => {
+          inp.addEventListener("input", (e) => {
+            const idx = Number(e.target.getAttribute("data-idx"));
+            const val = parseRupiahDigits(e.target.value);
+            e.target.value = formatRupiahDot(val);
+            if (db.ppg[idx]) { db.ppg[idx].nominal = val; saveDB(); }
+          });
+          inp.addEventListener("change", () => renderPPG(main));
+        });
+
         document.querySelectorAll(".toggle-ppg").forEach(btn => btn.addEventListener("click", () => {
           const idx = Number(btn.getAttribute("data-idx")); const b = Number(btn.getAttribute("data-b"));
           db.ppg[idx].bulan[b] = !db.ppg[idx].bulan[b];
@@ -1732,6 +1920,7 @@
                 `).join("")}
               </div>
             ` : ""}
+            ${signBlockHtml(false)}
           </div>
           ${printSignBlock()}
         `;
@@ -1789,7 +1978,7 @@
                           ${u.selfie ? `<img src="${u.selfie}" class="w-11 h-11 rounded-full object-cover border border-cyan-400" />` : `<div class="w-11 h-11 rounded-full bg-slate-800 flex items-center justify-center text-slate-400">👤</div>`}
                           <div class="min-w-0">
                             <p class="text-sm font-black text-white truncate">${esc(u.nama)} <span class="text-cyan-300 font-bold">(${esc(u.role)})</span></p>
-                            <p class="text-xs text-slate-400 truncate">${esc(u.email)} • ${esc(u.nip || "-")}</p>
+                            <p class="text-xs text-slate-400 truncate">${esc(u.email)} • ${esc(u.nip || "-")} ${u.signature ? "• ✓ TTD" : ""}</p>
                           </div>
                         </div>
                         <div class="flex gap-2">
@@ -1807,31 +1996,81 @@
         document.getElementById("btnOpenAllVerif")?.addEventListener("click", () => { schools.forEach(s => renderVerifikasi._open[s] = true); renderVerifikasi(main); });
         document.getElementById("btnCloseAllVerif")?.addEventListener("click", () => { schools.forEach(s => renderVerifikasi._open[s] = false); renderVerifikasi(main); });
         document.querySelectorAll(".verif-group-btn").forEach(btn => btn.addEventListener("click", () => { const sc = btn.getAttribute("data-sc"); renderVerifikasi._open[sc] = !(renderVerifikasi._open[sc] !== false); renderVerifikasi(main); }));
-        document.querySelectorAll(".verif-btn").forEach(btn => btn.addEventListener("click", () => { const u = db.users.find(x => x.id === btn.getAttribute("data-uid")); if (!u) return; u.status = btn.getAttribute("data-act"); saveDB(); renderVerifikasi(main); toast(`Akun ${u.nama} terverifikasi.`); }));
-        document.querySelectorAll(".del-user-btn").forEach(btn => btn.addEventListener("click", () => { db.users = db.users.filter(x => x.id !== btn.getAttribute("data-del")); saveDB(); renderVerifikasi(main); toast("Akun dihapus."); }));
+        document.querySelectorAll(".verif-btn").forEach(btn => btn.addEventListener("click", () => { const u = db.users.find(x => x.id === btn.getAttribute("data-uid")); if (!u) return; u.status = btn.getAttribute("data-act"); syncPPGWithAccounts(false); saveDB(); renderVerifikasi(main); toast(`Akun ${u.nama} terverifikasi.`); }));
+        document.querySelectorAll(".del-user-btn").forEach(btn => btn.addEventListener("click", () => { db.users = db.users.filter(x => x.id !== btn.getAttribute("data-del")); syncPPGWithAccounts(false); saveDB(); renderVerifikasi(main); toast("Akun dihapus."); }));
       }
 
       function renderPengaturan(main) {
         const previewLogo = draftSchoolLogo || getLogoSrc();
+        const previewDinas = draftDinasLogo || getDinasLogoSrc();
+        const previewKop = draftKopImg === "CLEAR" ? "" : (draftKopImg || db.kopSuratImg || "");
+        const previewKepsekSig = draftKepsekSig === "CLEAR" ? "" : (draftKepsekSig || db.kepsekSignature || "");
+
         main.innerHTML = `
-          ${printHeaderBlock("PENGATURAN SEKOLAH & SATPENDIK")}
+          ${printHeaderBlock("PENGATURAN SEKOLAH, KOP SURAT & SATPENDIK")}
           <div class="glass neon-border rounded-2xl p-4 space-y-4 max-w-2xl">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-base font-black text-cyan-300">⚙️ Pengaturan Sekolah (Multi-Sekolah)</h2>
+              <h2 class="text-base font-black text-cyan-300">⚙️ Pengaturan Sekolah &amp; Kop Surat (Sinkron Semua Akun)</h2>
               <button type="button" id="btnPrintSet" class="no-print px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">🖨️ Cetak A4</button>
             </div>
-            <div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
-              <img id="logoPreviewImg" src="${esc(previewLogo)}" alt="Logo Sekolah" class="w-14 h-14 rounded-lg bg-white p-1 object-contain border border-cyan-400/40" />
-              <div class="space-y-1.5 flex-1 min-w-[180px]">
-                <p class="text-xs font-bold text-cyan-200">Upload Logo Sekolah</p>
-                <div class="no-print flex flex-wrap gap-2">
-                  <label class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
-                    📤 Pilih Logo <input id="inpLogoFile" type="file" accept="image/*" class="hidden" />
-                  </label>
-                  <button type="button" id="btnResetLogo" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs">Reset Tut Wuri</button>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
+                <img id="logoPreviewImg" src="${esc(previewLogo)}" alt="Logo Sekolah" class="w-14 h-14 rounded-lg bg-white p-1 object-contain border border-cyan-400/40 shrink-0" />
+                <div class="space-y-1.5 min-w-0">
+                  <p class="text-xs font-bold text-cyan-200">Logo Sekolah</p>
+                  <div class="no-print flex flex-wrap gap-1.5">
+                    <label class="px-2.5 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer">
+                      📤 Upload <input id="inpLogoFile" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <button type="button" id="btnResetLogo" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-bold text-[11px]">Reset</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
+                <img id="dinasPreviewImg" src="${esc(previewDinas)}" alt="Logo Dinas" class="w-14 h-14 rounded-lg bg-white p-1 object-contain border border-cyan-400/40 shrink-0" />
+                <div class="space-y-1.5 min-w-0">
+                  <p class="text-xs font-bold text-cyan-200">Logo Dinas Pendidikan</p>
+                  <div class="no-print flex flex-wrap gap-1.5">
+                    <label class="px-2.5 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer">
+                      📤 Upload <input id="inpDinasFile" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <button type="button" id="btnResetDinas" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-bold text-[11px]">Reset</button>
+                  </div>
                 </div>
               </div>
             </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-950/70 border border-cyan-500/30 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs font-extrabold text-cyan-300">Upload Kop Surat Resmi (PNG/JPG/WebP)</p>
+                <label class="no-print flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                  <input id="cbUseKopGambar" type="checkbox" ${db.useKopGambar ? "checked" : ""} class="rounded" />
+                  <span>Gunakan Gambar Kop Surat saat Cetak</span>
+                </label>
+              </div>
+              <div class="bg-white rounded-xl border border-slate-600 p-2 min-h-[76px] flex items-center justify-center">
+                ${previewKop ? `<img id="kopPreviewImg" src="${esc(previewKop)}" alt="Kop Surat" class="max-h-24 w-full object-contain" />` : `<span class="text-slate-500 text-xs">Belum ada gambar kop surat diupload (otomatis pakai Kop Teks + Logo Dinas &amp; Sekolah)</span>`}
+              </div>
+              <div class="no-print flex flex-wrap gap-2">
+                <label class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
+                  📤 Upload Kop Surat <input id="inpKopFile" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="btnClearKop" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-rose-300 font-bold text-xs">Hapus Kop Surat</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label class="text-[11px] font-bold text-slate-300 block mb-1">Judul Kop Instansi / Dinas</label>
+                  <textarea id="setKopInstansi" rows="2" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">${esc(db.kopInstansi || "")}</textarea>
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-300 block mb-1">Alamat Kop Surat</label>
+                  <textarea id="setKopAlamat" rows="2" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">${esc(db.kopAlamat || "")}</textarea>
+                </div>
+              </div>
+            </div>
+
             <div class="no-print p-3 rounded-xl bg-slate-950/70 border border-cyan-500/30 space-y-2">
               <p class="text-xs font-extrabold text-cyan-300">Tambah Satpendik (Sekolah Baru)</p>
               <div class="flex flex-col sm:flex-row gap-2">
@@ -1847,45 +2086,59 @@
             <div><label class="text-xs font-bold text-slate-300 block mb-1">Nama Sekolah Aktif</label><input id="setSchool" value="${esc(db.schoolName)}" class="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" /></div>
             <div><label class="text-xs font-bold text-slate-300 block mb-1">Nama Kepala Sekolah</label><input id="setKepsek" value="${esc(db.kepsek)}" class="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" /></div>
             <div><label class="text-xs font-bold text-slate-300 block mb-1">NIP Kepala Sekolah</label><input id="setNipKepsek" value="${esc(db.nipKepsek)}" class="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" /></div>
+            <div class="p-3 rounded-xl bg-slate-950/70 border border-cyan-500/30 space-y-2">
+              <p class="text-xs font-extrabold text-cyan-300">Upload Tanda Tangan Kepala Sekolah (Admin)</p>
+              <div class="sig-space bg-white rounded-xl border border-slate-600 p-2">
+                ${previewKepsekSig ? `<img src="${esc(previewKepsekSig)}" alt="TTD Kepala Sekolah" />` : `<span class="text-slate-500 text-xs">Belum ada TTD Kepala Sekolah</span>`}
+              </div>
+              <div class="no-print flex flex-wrap gap-2">
+                <label class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
+                  📤 Upload TTD Kepsek <input id="inpKepsekSig" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="btnClearKepsekSig" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-rose-300 font-bold text-xs">Hapus TTD Kepsek</button>
+              </div>
+            </div>
             <div><label class="text-xs font-bold text-slate-300 block mb-1">Tahun Ajaran</label><input id="setTA" value="${esc(db.tahunAjaran)}" class="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" /></div>
             <div class="no-print flex flex-wrap gap-2 pt-1">
-              <button type="button" id="btnSaveSet" class="px-4 py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">Simpan Pengaturan</button>
+              <button type="button" id="btnSaveSet" class="px-4 py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">Simpan &amp; Sinkronkan ke Semua Akun</button>
               <button type="button" id="btnRestoreInitial" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">♻️ Pulihkan Data Awal</button>
             </div>
           </div>
           ${printSignBlock()}
         `;
+
         document.getElementById("btnPrintSet")?.addEventListener("click", triggerPrint);
         document.getElementById("inpLogoFile")?.addEventListener("change", (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            draftSchoolLogo = String(ev.target.result || "");
-            const img = document.getElementById("logoPreviewImg");
-            if (img && draftSchoolLogo) img.src = draftSchoolLogo;
-            toast("Logo dipilih. Klik Simpan Pengaturan untuk menerapkan.");
-          };
-          reader.readAsDataURL(file);
+          const file = e.target.files?.[0]; if (!file) return;
+          const r = new FileReader(); r.onload = (ev) => { draftSchoolLogo = String(ev.target.result || ""); const img = document.getElementById("logoPreviewImg"); if (img && draftSchoolLogo) img.src = draftSchoolLogo; toast("Logo sekolah dipilih."); }; r.readAsDataURL(file);
         });
-        document.getElementById("btnResetLogo")?.addEventListener("click", () => {
-          draftSchoolLogo = LOGO_TUT_WURI;
-          const img = document.getElementById("logoPreviewImg");
-          if (img) img.src = LOGO_TUT_WURI;
-          toast("Logo direset ke Tut Wuri Handayani.");
+        document.getElementById("btnResetLogo")?.addEventListener("click", () => { draftSchoolLogo = LOGO_TUT_WURI; const img = document.getElementById("logoPreviewImg"); if (img) img.src = LOGO_TUT_WURI; toast("Logo sekolah direset."); });
+        document.getElementById("inpDinasFile")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0]; if (!file) return;
+          const r = new FileReader(); r.onload = (ev) => { draftDinasLogo = String(ev.target.result || ""); const img = document.getElementById("dinasPreviewImg"); if (img && draftDinasLogo) img.src = draftDinasLogo; toast("Logo dinas dipilih."); }; r.readAsDataURL(file);
         });
+        document.getElementById("btnResetDinas")?.addEventListener("click", () => { draftDinasLogo = LOGO_TUT_WURI; const img = document.getElementById("dinasPreviewImg"); if (img) img.src = LOGO_TUT_WURI; toast("Logo dinas direset."); });
+        document.getElementById("inpKopFile")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0]; if (!file) return;
+          const r = new FileReader(); r.onload = (ev) => { draftKopImg = String(ev.target.result || ""); db.useKopGambar = true; renderPengaturan(main); toast("Kop surat dipilih."); }; r.readAsDataURL(file);
+        });
+        document.getElementById("btnClearKop")?.addEventListener("click", () => { draftKopImg = "CLEAR"; db.useKopGambar = false; renderPengaturan(main); toast("Kop surat dihapus."); });
+        document.getElementById("cbUseKopGambar")?.addEventListener("change", (e) => { db.useKopGambar = Boolean(e.target.checked); });
+        document.getElementById("inpKepsekSig")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0]; if (!file) return;
+          const r = new FileReader(); r.onload = (ev) => { draftKepsekSig = String(ev.target.result || ""); renderPengaturan(main); toast("TTD Kepala Sekolah dipilih."); }; r.readAsDataURL(file);
+        });
+        document.getElementById("btnClearKepsekSig")?.addEventListener("click", () => { draftKepsekSig = "CLEAR"; renderPengaturan(main); });
         document.getElementById("btnAddSatpendik")?.addEventListener("click", () => {
           const name = (document.getElementById("inpNewSatpendik")?.value || "").trim();
           if (!name) return toast("Masukkan nama Satpendik terlebih dahulu.");
           if (!db.schools.includes(name)) db.schools.push(name);
           db.schoolName = name;
-          saveDB(); draftSchoolLogo = ""; renderPengaturan(main); toast(`Satpendik "${name}" ditambahkan & diaktifkan.`);
+          saveDB(); draftSchoolLogo = ""; draftDinasLogo = ""; draftKopImg = ""; draftKepsekSig = ""; renderPengaturan(main); toast(`Satpendik "${name}" ditambahkan & diaktifkan.`);
         });
         document.querySelectorAll(".pick-satpendik").forEach(btn => btn.addEventListener("click", () => {
-          const sc = btn.getAttribute("data-sc");
-          if (!sc) return;
-          db.schoolName = sc;
-          saveDB(); renderApp(); toast(`Satpendik aktif: ${sc}`);
+          const sc = btn.getAttribute("data-sc"); if (!sc) return;
+          db.schoolName = sc; saveDB(); renderApp(); toast(`Satpendik aktif: ${sc}`);
         }));
         document.getElementById("btnSaveSet")?.addEventListener("click", () => {
           const newSchool = document.getElementById("setSchool").value.trim() || DEFAULT_SCHOOL;
@@ -1894,14 +2147,23 @@
           db.kepsek = document.getElementById("setKepsek").value.trim() || "Kepala Sekolah";
           db.nipKepsek = document.getElementById("setNipKepsek").value.trim() || "-";
           db.tahunAjaran = document.getElementById("setTA").value.trim() || "2026/2027";
+          db.kopInstansi = (document.getElementById("setKopInstansi")?.value || db.kopInstansi || "").trim();
+          db.kopAlamat = (document.getElementById("setKopAlamat")?.value || db.kopAlamat || "").trim();
+          db.useKopGambar = Boolean(document.getElementById("cbUseKopGambar")?.checked);
           db.schoolLogo = draftSchoolLogo || db.schoolLogo || LOGO_TUT_WURI;
-          draftSchoolLogo = "";
-          saveDB(); renderApp(); toast("Pengaturan sekolah disimpan.");
+          db.dinasLogo = draftDinasLogo || db.dinasLogo || LOGO_TUT_WURI;
+          if (draftKopImg === "CLEAR") db.kopSuratImg = "";
+          else if (draftKopImg) db.kopSuratImg = draftKopImg;
+          if (draftKepsekSig === "CLEAR") db.kepsekSignature = "";
+          else if (draftKepsekSig) db.kepsekSignature = draftKepsekSig;
+          draftSchoolLogo = ""; draftDinasLogo = ""; draftKopImg = ""; draftKepsekSig = "";
+          saveDB(); renderApp(); toast("Pengaturan, Kop Surat & Logo tersinkronkan ke semua akun.");
         });
         document.getElementById("btnRestoreInitial")?.addEventListener("click", () => {
           const def = makeDefaultDB();
           db = { ...def, users: db.users };
-          draftSchoolLogo = "";
+          draftSchoolLogo = ""; draftDinasLogo = ""; draftKopImg = ""; draftKepsekSig = "";
+          syncPPGWithAccounts(false);
           saveDB(); renderApp(); toast("Semua data awal dokumen telah dipulihkan.");
         });
       }
@@ -1969,7 +2231,7 @@
 
       window.__print = triggerPrint;
       window.addEventListener("beforeunload", saveDB);
-      if (currentUser) { renderApp(); checkRemoteUpdateSilent(); } else { renderAuth(); }
+      if (currentUser) { syncPPGWithAccounts(false); renderApp(); checkRemoteUpdateSilent(); } else { renderAuth(); }
     })();
   </script>
 </body>

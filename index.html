@@ -1788,10 +1788,32 @@
       function renderPPG(main) {
         syncPPGWithAccounts(false);
         const totalNominal = db.ppg.reduce((sum, m) => sum + Number(m.nominal || 0), 0);
-        const totalTerkumpul = db.ppg.reduce((sum, m) => {
+        const totalTargetSetahun = totalNominal * 12;
+        const totalMasukIuran = db.ppg.reduce((sum, m) => {
           const paidMonths = Array.isArray(m.bulan) ? m.bulan.filter(Boolean).length : 0;
           return sum + paidMonths * Number(m.nominal || 0);
         }, 0);
+        const totalBelumLunas = Math.max(0, totalTargetSetahun - totalMasukIuran);
+
+        // Transaksi kas khusus PPG (Masuk/Keluar tambahan untuk Rekap PPG)
+        const ppgKasRows = (db.kasTransactions || []).filter(t => t.kas === "ppg");
+        const ppgKasMasuk = ppgKasRows.filter(r => r.jenis === "Masuk").reduce((a, b) => a + Number(b.nominal || 0), 0);
+        const ppgKasKeluar = ppgKasRows.filter(r => r.jenis === "Keluar").reduce((a, b) => a + Number(b.nominal || 0), 0);
+
+        const totalMasukAll = totalMasukIuran + ppgKasMasuk;
+        const saldoAkhirPPG = totalMasukAll - ppgKasKeluar;
+
+        // Susun baris Rekap PPG dengan saldo berjalan otomatis
+        const rekapRows = ppgKasRows
+          .slice()
+          .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
+        let runningSaldo = totalMasukIuran;
+        const rekapWithSaldo = rekapRows.map(r => {
+          const m = r.jenis === "Masuk" ? Number(r.nominal || 0) : 0;
+          const k = r.jenis === "Keluar" ? Number(r.nominal || 0) : 0;
+          runningSaldo += (m - k);
+          return { ...r, masuk: m, keluar: k, saldo: runningSaldo };
+        });
 
         main.innerHTML = `
           ${printHeaderBlock("REKAP IURAN PPG (BULAN 1 – 12)")}
@@ -1799,12 +1821,35 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="text-base font-black text-fuchsia-300">🧾 Iuran PPG (B1–B12)</h2>
-                <p class="text-xs text-slate-300">Urutan otomatis: Kepsek → Guru Kelas 1–6 → Guru Mapel → Staf/Tendik • Total Nominal/Bulan: <b class="text-emerald-300">${rp(totalNominal)}</b> • Terkumpul: <b class="text-cyan-300">${rp(totalTerkumpul)}</b></p>
+                <p class="text-xs text-slate-300">Urutan otomatis: Kepsek → Guru Kelas 1–6 → Guru Mapel → Staf/Tendik</p>
               </div>
               <div class="no-print flex flex-wrap gap-2">
                 <button type="button" id="btnSyncPPG" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-cyan-500/40 text-cyan-200 font-bold text-xs">🔄 Sinkron Akun</button>
                 <button type="button" id="btnExportPPG" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">📊 Excel</button>
                 <button type="button" id="btnPrintPPG" class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">🖨️ Cetak A4</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+              <div class="p-3 rounded-xl bg-slate-950/70 border border-cyan-500/40">
+                <p class="text-[10px] font-bold text-slate-400">Total Semua Nominal / Bln</p>
+                <p class="text-sm font-black text-cyan-300 mt-0.5">${rp(totalNominal)}</p>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-950/70 border border-emerald-500/40">
+                <p class="text-[10px] font-bold text-slate-400">Total Masuk (Lunas)</p>
+                <p class="text-sm font-black text-emerald-300 mt-0.5">${rp(totalMasukAll)}</p>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-950/70 border border-amber-500/40">
+                <p class="text-[10px] font-bold text-slate-400">Belum Lunas / Sisa (12 Bln)</p>
+                <p class="text-sm font-black text-amber-300 mt-0.5">${rp(totalBelumLunas)}</p>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-950/70 border border-rose-500/40">
+                <p class="text-[10px] font-bold text-slate-400">Total Keluar (PPG)</p>
+                <p class="text-sm font-black text-rose-300 mt-0.5">${rp(ppgKasKeluar)}</p>
+              </div>
+              <div class="col-span-2 sm:col-span-1 p-3 rounded-xl bg-slate-950/70 border border-fuchsia-500/40">
+                <p class="text-[10px] font-bold text-slate-400">Saldo Akhir PPG</p>
+                <p class="text-sm font-black text-fuchsia-300 mt-0.5">${rp(saldoAkhirPPG)}</p>
               </div>
             </div>
 
@@ -1839,8 +1884,87 @@
                     </tr>
                   `).join("")}
                 </tbody>
+                <tfoot>
+                  <tr class="border-t-2 border-cyan-500/60 bg-slate-900/70 font-black text-cyan-200">
+                    <td class="p-2" colspan="2">JUMLAH / TOTAL NOMINAL PER BULAN</td>
+                    <td class="p-2 text-emerald-300">${rp(totalNominal)}</td>
+                    <td class="p-2 text-center text-[11px]" colspan="12">Lunas: ${rp(totalMasukIuran)} • Belum Lunas (12 Bln): ${rp(totalBelumLunas)}</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
+
+            <div class="pt-4 border-t border-slate-700/70 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-black text-cyan-300">📒 Rekap PPG (Masuk, Keluar, Saldo Berjalan)</h3>
+                <span class="text-xs text-slate-300">Saldo Awal dari Iuran Lunas: <b class="text-emerald-300">${rp(totalMasukIuran)}</b></span>
+              </div>
+
+              <form id="formAddPpgKas" class="no-print grid grid-cols-1 sm:grid-cols-6 gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
+                <input id="ppgKasTgl" type="date" value="${new Date().toISOString().slice(0, 10)}" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+                <input id="ppgKasUraian" type="text" required placeholder="Uraian / Nama" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+                <select id="ppgKasJenis" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                  <option value="Masuk">Masuk</option>
+                  <option value="Keluar">Keluar</option>
+                </select>
+                <input id="ppgKasNominal" type="text" inputmode="numeric" required placeholder="Rp 0" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300" />
+                <div class="flex gap-2">
+                  <input id="ppgKasKet" type="text" placeholder="Ket" class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+                  <button type="submit" class="px-3 py-2 rounded-xl bg-fuchsia-500 text-white font-black text-xs shrink-0">+ Simpan</button>
+                </div>
+              </form>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-700 text-cyan-200">
+                      <th class="p-2">No</th>
+                      <th class="p-2">Tanggal</th>
+                      <th class="p-2">Uraian / Nama</th>
+                      <th class="p-2">Masuk</th>
+                      <th class="p-2">Keluar</th>
+                      <th class="p-2">Saldo</th>
+                      <th class="p-2">Ket</th>
+                      <th class="p-2 no-print">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="border-b border-slate-800/80 bg-slate-900/40">
+                      <td class="p-2">1</td>
+                      <td class="p-2">-</td>
+                      <td class="p-2 font-bold">Total Iuran PPG Lunas (B1–B12)</td>
+                      <td class="p-2 font-bold text-emerald-300">${rp(totalMasukIuran)}</td>
+                      <td class="p-2">-</td>
+                      <td class="p-2 font-bold text-cyan-300">${rp(totalMasukIuran)}</td>
+                      <td class="p-2">Otomatis dari tabel anggota</td>
+                      <td class="p-2 no-print">-</td>
+                    </tr>
+                    ${rekapWithSaldo.map((r, i) => `
+                      <tr class="border-b border-slate-800/80">
+                        <td class="p-2">${i + 2}</td>
+                        <td class="p-2">${esc(r.tanggal || "-")}</td>
+                        <td class="p-2 font-bold">${esc(r.uraian || "-")}</td>
+                        <td class="p-2 text-emerald-300">${r.masuk > 0 ? rp(r.masuk) : "-"}</td>
+                        <td class="p-2 text-rose-300">${r.keluar > 0 ? rp(r.keluar) : "-"}</td>
+                        <td class="p-2 font-bold text-cyan-300">${rp(r.saldo)}</td>
+                        <td class="p-2">${esc(r.keterangan || "-")}</td>
+                        <td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-ppg-kas text-rose-400 font-bold">Hapus</button></td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                  <tfoot>
+                    <tr class="border-t-2 border-cyan-500/60 bg-slate-900/70 font-black text-cyan-200">
+                      <td class="p-2" colspan="3">TOTAL REKAP PPG</td>
+                      <td class="p-2 text-emerald-300">${rp(totalMasukAll)}</td>
+                      <td class="p-2 text-rose-300">${rp(ppgKasKeluar)}</td>
+                      <td class="p-2 text-fuchsia-300">${rp(saldoAkhirPPG)}</td>
+                      <td class="p-2" colspan="2">Saldo Akhir PPG</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
             ${signBlockHtml(false)}
           </div>
           ${printSignBlock()}
@@ -1861,6 +1985,32 @@
           db.ppg.forEach(m => { m.nominal = val; });
           saveDB(); renderPPG(main); toast(`Nominal PPG semua anggota diubah menjadi ${formatRupiahDot(val)}.`);
         });
+
+        const ppgKasNomInp = document.getElementById("ppgKasNominal");
+        ppgKasNomInp?.addEventListener("input", (e) => {
+          const val = parseRupiahDigits(e.target.value);
+          e.target.value = formatRupiahDot(val);
+        });
+        document.getElementById("formAddPpgKas")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const nominal = parseRupiahDigits(ppgKasNomInp?.value || "0");
+          if (nominal <= 0) return toast("Masukkan nominal lebih dari Rp 0.");
+          db.kasTransactions.unshift({
+            id: "k-ppg-" + Date.now(),
+            kas: "ppg",
+            tanggal: document.getElementById("ppgKasTgl").value || new Date().toISOString().slice(0, 10),
+            kelas: "Umum / Sekolah",
+            uraian: document.getElementById("ppgKasUraian").value.trim(),
+            jenis: document.getElementById("ppgKasJenis").value || "Keluar",
+            nominal,
+            keterangan: (document.getElementById("ppgKasKet").value || "").trim()
+          });
+          saveDB(); renderPPG(main); toast("Transaksi Rekap PPG berhasil disimpan.");
+        });
+        document.querySelectorAll(".del-ppg-kas").forEach(btn => btn.addEventListener("click", () => {
+          db.kasTransactions = db.kasTransactions.filter(t => t.id !== btn.getAttribute("data-del"));
+          saveDB(); renderPPG(main); toast("Transaksi Rekap PPG dihapus.");
+        }));
 
         document.querySelectorAll(".ppg-nom-input").forEach(inp => {
           inp.addEventListener("input", (e) => {

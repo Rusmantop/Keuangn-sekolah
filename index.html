@@ -117,7 +117,7 @@
       }],
       users: [
         { id: 'u_admin', nama: 'Administrator', nip: 'admin', email: 'admin', pass: 'admin123', role: 'admin', jabatan: 'Admin', kelas: '-', rombel: '-', mapel: '', tugas: 'all', sekolahId: 'sch1', status: 'verified', selfie: '' },
-        { id: 'u_manto', nama: 'Manto Nababan', nip: '199001012015011001', email: 'nababanmanto46@gmail.com', pass: 'Manto1234', role: 'admin', jabatan: 'Admin', kelas: '-', rombel: '-', mapel: '', tugas: 'all', sekolahId: 'sch1', status: 'verified', selfie: '' }
+        { id: 'u_manto', nama: 'Manto Nababan', nip: '199001012015011001', email: 'nababanmanto46@gmail.com', pass: 'Kecipir01', role: 'admin', jabatan: 'Admin', kelas: '-', rombel: '-', mapel: '', tugas: 'all', sekolahId: 'sch1', status: 'verified', selfie: '' }
       ],
       siswa: [
         { id: 's1', sekolahId: 'sch1', kelas: '5', rombel: 'A', nisn: '0012345678', nama: 'Mica', jk: 'P' },
@@ -180,11 +180,10 @@
       const box = document.getElementById('toastBox');
       if (!box) return;
       const el = document.createElement('div');
-      const bg = type === 'err' ? 'bg-rose-600' : 'bg-emerald-600';
-      el.className = `${bg} text-white px-4 py-3 rounded-2xl shadow-xl text-xs font-bold pointer-events-auto transition-all`;
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-2xl text-xs font-bold shadow-xl border transition-all ${type==='err'?'bg-rose-600 text-white border-rose-400':'bg-emerald-600 text-white border-emerald-400'}`;
       el.textContent = msg;
       box.appendChild(el);
-      setTimeout(() => el.remove(), 3000);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
     };
 
     window.toggleTheme = () => {
@@ -195,32 +194,225 @@
     };
     document.documentElement.className = state.theme;
 
+    window.toggleSidebar = () => { state.sidebarOpen = !state.sidebarOpen; render(); };
+    window.goMenu = (id) => { state.menu = id; state.sidebarOpen = false; render(); };
+    window.logout = () => { state.user = null; state.sidebarOpen = false; render(); };
+
     window.saveLoginDraftFromDOM = () => {
       const id = document.getElementById('loginId');
       const pass = document.getElementById('loginPass');
       if (id) state.loginDraft.id = id.value;
       if (pass) state.loginDraft.pass = pass.value;
     };
-    window.saveRegDraftFromDOM = () => {
-      const map = { regNama:'nama', regNip:'nip', regEmail:'email', regPass:'pass', regSekolah:'sekolahId', regJab:'jabatan', regKelas:'kelas', regRombel:'rombel', regMapel:'mapel', regTugas:'tugas', regTugasManual:'tugasManual' };
-      Object.entries(map).forEach(([elId, key]) => {
-        const el = document.getElementById(elId);
-        if (el) state.regDraft[key] = el.value;
-      });
-    };
     window.toggleLoginPass = () => { saveLoginDraftFromDOM(); state.showPass = !state.showPass; render(); };
-    window.toggleRegPass = () => { saveRegDraftFromDOM(); state.showRegPass = !state.showRegPass; render(); };
-    window.toggleSidebar = () => { state.sidebarOpen = !state.sidebarOpen; render(); };
-    window.toggleNotif = () => { state.notifOpen = !state.notifOpen; render(); };
-    window.toggleCat = (c) => { state.openCat[c] = !state.openCat[c]; render(); };
-    window.goMenu = (m) => { state.menu = m; state.subTab = 'bayar'; state.sidebarOpen = false; render(); };
-    window.logout = () => { state.user = null; state.menu = 'dashboard'; render(); };
 
-    window.doLogin = (e) => {
+    window.saveRegDraftFromDOM = () => {
+      const f = (id) => document.getElementById(id);
+      if (f('regNama')) state.regDraft.nama = f('regNama').value;
+      if (f('regNip')) state.regDraft.nip = f('regNip').value;
+      if (f('regEmail')) state.regDraft.email = f('regEmail').value;
+      if (f('regPass')) state.regDraft.pass = f('regPass').value;
+      if (f('regJab')) state.regDraft.jabatan = f('regJab').value;
+      if (f('regKelas')) state.regDraft.kelas = f('regKelas').value;
+      if (f('regRombel')) state.regDraft.rombel = f('regRombel').value;
+      if (f('regTugas')) state.regDraft.tugas = f('regTugas').value;
+    };
+    window.toggleRegPass = () => { saveRegDraftFromDOM(); state.showRegPass = !state.showRegPass; render(); };
+
+    const getKelasRombelList = () => {
+      const map = new Map();
+      ['1','2','3','4','5','6'].forEach(k => map.set(`${k}|A`, { kelas: k, rombel: 'A', label: `Kelas ${k} A` }));
+      db.siswa.filter(s => s.sekolahId === db.activeSchoolId).forEach(s => {
+        const k = String(s.kelas || '').trim(), r = String(s.rombel || 'A').trim();
+        if (k) map.set(`${k}|${r}`, { kelas: k, rombel: r, label: `Kelas ${k} ${r}` });
+      });
+      db.users.filter(u => u.sekolahId === db.activeSchoolId && u.jabatan === 'Guru Kelas').forEach(u => {
+        const k = String(u.kelas || '').trim(), r = String(u.rombel || 'A').trim();
+        if (k && k !== '-') map.set(`${k}|${r}`, { kelas: k, rombel: r, label: `Kelas ${k} ${r}` });
+      });
+      return Array.from(map.values()).sort((a,b) => a.kelas.localeCompare(b.kelas, undefined, {numeric:true}) || a.rombel.localeCompare(b.rombel));
+    };
+
+    const matchPeriode = (tgl) => {
+      if (!tgl) return true;
+      const [y, m] = String(tgl).split('-');
+      if (state.filterTahun && state.filterTahun !== 'all' && y !== state.filterTahun) return false;
+      if (state.filterBulan && state.filterBulan !== 'all' && m !== state.filterBulan) return false;
+      return true;
+    };
+
+    const periodeLabel = () => {
+      const b = state.filterBulan === 'all' ? 'Semua Bulan' : BULAN_LIST[Math.max(0, Number(state.filterBulan) - 1)];
+      const t = state.filterTahun === 'all' ? 'Semua Tahun' : state.filterTahun;
+      return `${b} ${t}`;
+    };
+
+    const filterPeriodeBar = () => {
+      const curY = new Date().getFullYear();
+      const years = [curY - 1, curY, curY + 1].map(String);
+      return `
+        <div class="flex flex-wrap items-center gap-2 mb-3 p-2.5 rounded-xl bg-slate-900/40 border border-slate-700/50 no-print">
+          <span class="text-[11px] font-bold text-cyan-400">📅 Periode:</span>
+          <select onchange="state.filterBulan=this.value;render()" class="inp px-2.5 py-1.5 rounded-lg text-xs">
+            <option value="all" ${state.filterBulan==='all'?'selected':''}>Semua Bulan</option>
+            ${BULAN_LIST.map((b,i) => {
+              const val = String(i + 1).padStart(2, '0');
+              return `<option value="${val}" ${state.filterBulan===val?'selected':''}>${b}</option>`;
+            }).join('')}
+          </select>
+          <select onchange="state.filterTahun=this.value;render()" class="inp px-2.5 py-1.5 rounded-lg text-xs">
+            <option value="all" ${state.filterTahun==='all'?'selected':''}>Semua Tahun</option>
+            ${years.map(y => `<option value="${y}" ${state.filterTahun===y?'selected':''}>${y}</option>`).join('')}
+          </select>
+        </div>`;
+    };
+
+    const getStatusBadge = (bayar, harga) => {
+      const b = Number(bayar || 0), h = Number(harga || 0);
+      if (b > h) return `<span class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 font-bold whitespace-nowrap">Lebih (+${rp(b - h)})</span>`;
+      if (b < h) return `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 font-bold whitespace-nowrap">Kurang (-${rp(h - b)})</span>`;
+      return `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold whitespace-nowrap">Lunas</span>`;
+    };
+
+    const ttdBlock = () => {
+      const sch = getSchool();
+      return `
+        <div class="print-ttd flex justify-end mt-6 pr-4">
+          <div class="text-center text-xs space-y-1">
+            <div>${fmtDateID(todayStr())}</div>
+            <div>Mengetahui,</div>
+            <div class="font-bold">Kepala Sekolah</div>
+            <div class="h-14"></div>
+            <div class="font-extrabold underline">${esc(sch.kepsek)}</div>
+            <div class="muted">NIP. ${esc(sch.nipKepsek)}</div>
+          </div>
+        </div>`;
+    };
+
+    window.downloadPDF = (title, sectionId) => {
+      toast(`Membuka dialog cetak A4 untuk ${title}...`);
+      document.querySelectorAll('.print-section').forEach(el => el.classList.remove('print-active'));
+      if (sectionId) {
+        const target = document.getElementById(sectionId);
+        if (target) {
+          target.classList.add('print-active');
+          document.body.classList.add('print-single');
+        }
+      }
+      const oldTitle = document.title;
+      document.title = `${title} - ${periodeLabel()}`;
+      setTimeout(() => {
+        window.print();
+        document.title = oldTitle;
+        document.body.classList.remove('print-single');
+        document.querySelectorAll('.print-section').forEach(el => el.classList.remove('print-active'));
+      }, 250);
+    };
+
+    window.kirimRekapKe = (pos, tujuan, totalNominal, jmlData) => {
+      db.arsip.push({
+        id: 'ar_' + Date.now(),
+        sekolahId: db.activeSchoolId,
+        tgl: todayStr(),
+        pos,
+        pengirim: state.user?.nama || 'Guru',
+        tujuan,
+        jmlData,
+        totalNominal
+      });
+      saveDB();
+      toast(`Rekap ${pos} berhasil dikirim ke ${tujuan} & disimpan ke Arsip!`);
+    };
+
+    window.backupToDevice = () => {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `SIMKEU_Backup_${todayStr()}.json`;
+      a.click();
+      toast('Cadangan data (.json) berhasil diunduh!');
+    };
+
+    window.restoreFromDevice = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed && parsed.schools) {
+            window.db = parsed;
+            saveDB();
+            toast('Data berhasil dipulihkan dari file cadangan!');
+            render();
+          } else {
+            toast('Format file cadangan tidak valid.', 'err');
+          }
+        } catch {
+          toast('Gagal membaca file cadangan.', 'err');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    window.uploadSchoolLogo = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const sch = getSchool();
+        sch.logo = reader.result;
+        saveDB();
+        toast('Logo sekolah berhasil diperbarui!');
+        render();
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.doLogin = async (e) => {
       e.preventDefault();
       saveLoginDraftFromDOM();
       const idVal = (state.loginDraft.id || '').trim().toLowerCase();
       const passVal = (state.loginDraft.pass || '').trim();
+
+      // 1. Jika IS_PREVIEW = false & Firebase SDK dimuat, login via Firebase Authentication
+      if (!IS_PREVIEW && window.firebase && firebase.auth && idVal.includes('@')) {
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+          const cred = await firebase.auth().signInWithEmailAndPassword(idVal, passVal);
+          let found = db.users.find(u => (u.email || '').trim().toLowerCase() === idVal);
+          if (!found) {
+            found = {
+              id: cred.user.uid,
+              nama: cred.user.displayName || idVal.split('@')[0],
+              nip: '',
+              email: idVal,
+              pass: passVal,
+              role: 'admin',
+              jabatan: 'Admin',
+              kelas: '-',
+              rombel: '-',
+              mapel: '',
+              tugas: 'all',
+              sekolahId: db.activeSchoolId,
+              status: 'verified',
+              selfie: ''
+            };
+            db.users.push(found);
+            saveDB();
+          }
+          state.user = found;
+          db.activeSchoolId = found.sekolahId || db.schools[0].id;
+          toast(`Selamat datang, ${found.nama}!`);
+          render();
+          return;
+        } catch (fbErr) {
+          toast('Login Firebase gagal: ' + (fbErr.message || 'Email/sandi salah'), 'err');
+          return;
+        }
+      }
+
+      // 2. Login lokal (Mode Preview / Offline / NIP)
       const found = db.users.find(u =>
         ((u.email || '').trim().toLowerCase() === idVal || (u.nip || '').trim().toLowerCase() === idVal) &&
         (u.pass || '').trim() === passVal

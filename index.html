@@ -103,9 +103,8 @@
 
     const DB_KEY = 'simkeu_sekolah_pro_v5';
     const FALLBACK_LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs><radialGradient id="g" cx="38%" cy="32%" r="72%"><stop offset="0%" stop-color="#4de2ee"/><stop offset="48%" stop-color="#0ea5c6"/><stop offset="100%" stop-color="#084c8d"/></radialGradient><linearGradient id="flame" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#ea580c"/><stop offset="55%" stop-color="#f97316"/><stop offset="100%" stop-color="#fde047"/></linearGradient><path id="arcTxt" d="M 52,126 A 98,98 0 0,1 248,126"/></defs><path d="M150 18 L272 106 L226 266 L74 266 L28 106 Z" fill="url(#g)"/><text font-family="Arial,Helvetica,sans-serif" font-size="22" font-weight="900" fill="#0f172a" letter-spacing="1.2"><textPath href="#arcTxt" startOffset="50%" text-anchor="middle">TUT WURI HANDAYANI</textPath></text><g fill="#ffffff" stroke="#000000" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"><path d="M124 146 L112 88 C111 76 122 72 128 80 L132 100 L132 76 C132 64 144 64 146 76 L146 98 L150 72 C150 60 164 60 164 72 L164 98 L168 78 C170 66 182 68 180 80 L172 146 Z"/><path d="M150 112 L134 134 L150 156 L166 134 Z"/><path d="M128 216 C92 214 58 190 48 150 C44 132 50 114 64 102 C60 120 68 134 86 142 C70 144 58 156 58 166 C74 158 92 162 104 172 C86 172 72 180 68 190 C84 184 102 186 116 196 C100 198 88 206 86 214 C104 208 118 212 128 216 Z"/><path d="M172 216 C208 214 242 190 252 150 C256 132 250 114 236 102 C240 120 232 134 214 142 C230 144 242 156 242 166 C226 158 208 162 196 172 C214 172 228 180 232 190 C216 184 198 186 184 196 C200 198 212 206 214 214 C196 208 182 212 172 216 Z"/><path d="M150 220 C122 220 96 206 90 184 C106 190 120 182 124 166 C132 182 142 192 150 194 C158 192 168 182 176 166 C180 182 194 190 210 184 C204 206 178 220 150 220 Z"/><path d="M150 202 C142 202 138 210 142 218 L158 218 C162 210 158 202 150 202 Z"/><path d="M74 234 Q112 216 150 232 Q188 216 226 234 L220 256 Q184 240 150 254 Q116 240 80 256 Z"/><path d="M79 242 Q114 226 150 241 Q186 226 221 242" fill="none"/><path d="M150 232 L150 254" fill="none"/></g><path d="M150 202 C132 190 128 172 138 156 C142 148 148 140 150 128 C154 140 162 148 164 160 C168 174 164 192 150 202 Z" fill="url(#flame)" stroke="#000000" stroke-width="2.8" stroke-linejoin="round"/><path d="M150 198 C142 190 141 178 146 168 C148 162 150 156 150 150 C152 156 155 162 156 170 C158 180 156 192 150 198 Z" fill="#fef08a"/></svg>`);
-    const DEFAULT_LOGO = 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/512px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png';
+    const DEFAULT_LOGO = FALLBACK_LOGO;
     const BULAN_LIST = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-
     const defaultDB = () => ({
       activeSchoolId: 'sch_1',
       schools: [
@@ -314,16 +313,18 @@
     window.doLogin = (e) => {
       e.preventDefault();
       window.saveLoginDraft();
-      const id = window.state.loginDraft.id.trim().toLowerCase();
-      const pass = window.state.loginDraft.pass;
-      const u = window.db.users.find(x => (x.email.toLowerCase() === id || (x.nip || '').toLowerCase() === id) && x.pass === pass);
+      const id = (window.state.loginDraft.id || '').trim().toLowerCase();
+      const pass = (window.state.loginDraft.pass || '').trim();
+      const u = window.db.users.find(x => (String(x.email || '').trim().toLowerCase() === id || String(x.nip || '').trim().toLowerCase() === id) && String(x.pass || '') === pass);
       if (!u) return window.toast('Email/NIP atau kata sandi salah!', 'err');
-      window.state.user = u;
+      window.state.user = { ...u };
       window.db.activeSchoolId = u.sekolahId || window.db.activeSchoolId;
       window.state.menu = 'dashboard';
+      saveDB();
       applyRoleTheme();
       window.toast(`Selamat datang, ${u.nama}!`);
-      render();
+      window.render();
+      window.scrollTo(0, 0);
     };
 
     window.doRegister = (e) => {
@@ -526,45 +527,46 @@
       const sch = activeSchool();
       const d = window.state.regDraft;
       const isLogin = window.state.authTab === 'login';
+      const logoSrc = (sch.logo && sch.logo.startsWith('data:image/svg')) ? sch.logo : DEFAULT_LOGO;
       return `
-        <div class="min-h-screen flex flex-col p-4">
-          <div class="w-full max-w-md mx-auto flex items-center justify-between mb-6 pt-2">
+        <div class="min-h-screen flex flex-col justify-center px-4 py-8 bg-[#030712]">
+          <div class="w-full max-w-md mx-auto flex items-center justify-between mb-4 px-1">
             <div class="flex items-center gap-2.5">
-              <img src="${esc(sch.logo || DEFAULT_LOGO)}" onerror="this.src='${DEFAULT_LOGO}'" class="w-10 h-10 object-contain" alt="Logo" />
+              <img src="${esc(logoSrc)}" onerror="this.src='${DEFAULT_LOGO}'" class="w-9 h-9 object-contain" alt="Logo" />
               <div>
-                <h2 class="accent-text leading-tight">SIMKEU Sekolah Pro</h2>
-                <p class="opacity-75 leading-tight">${esc(sch.nama)}</p>
+                <div class="text-[#22d3ee] font-extrabold text-[15px] leading-tight">SIMKEU Sekolah Pro</div>
+                <div class="text-slate-300 text-[12px] leading-tight">${esc(sch.nama)}</div>
               </div>
             </div>
-            <button type="button" onclick="toggleTheme()" class="px-3 py-1.5 rounded-full border border-slate-700 bg-slate-900/60 flex items-center gap-1.5 font-bold">
+            <button type="button" onclick="toggleTheme()" class="px-3.5 py-1.5 rounded-full border border-slate-700/90 bg-[#0d1527] text-slate-100 flex items-center gap-1.5 text-[12px] font-bold">
               <span>${window.state.lightMode ? '🌙' : '☀️'}</span>
               <span>${window.state.lightMode ? 'Gelap' : 'Terang'}</span>
             </button>
           </div>
-          <div class="w-full max-w-md mx-auto surface neon-card rounded-3xl p-6 space-y-4">
-            <div class="text-center space-y-2">
-              <img src="${esc(sch.logo || DEFAULT_LOGO)}" onerror="this.src='${DEFAULT_LOGO}'" class="w-24 h-24 object-contain mx-auto" alt="Logo" />
-              <div>
-                <label class="inline-flex items-center gap-1.5 cursor-pointer px-3 py-1.5 rounded-full bg-slate-800/90 border border-slate-700 hover:border-cyan-400 text-slate-200 font-bold">
+          <div class="w-full max-w-md mx-auto bg-[#0f172a]/95 border border-slate-800/90 rounded-[28px] px-6 py-7 space-y-5 shadow-2xl">
+            <div class="text-center space-y-2.5">
+              <img src="${esc(logoSrc)}" onerror="this.src='${DEFAULT_LOGO}'" class="w-24 h-24 object-contain mx-auto" alt="Logo" />
+              <div class="pt-1">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer px-4 py-1.5 rounded-full bg-[#1e293b] border border-slate-700/80 hover:border-cyan-400 text-slate-200 text-[12px] font-bold">
                   <span>📥 Pasang File Gambar Logo Asli</span>
                   <input type="file" accept="image/*" onchange="uploadSchoolLogo(this)" class="hidden" />
                 </label>
               </div>
-              <h1 class="text-xl accent-text">SIMKEU Sekolah Pro</h1>
-              <p class="opacity-75">Sistem Keuangan Digital Terpadu • ${esc(sch.nama)}</p>
+              <h1 class="text-[22px] text-[#22d3ee] font-extrabold tracking-tight pt-1" style="font-size:22px !important;">SIMKEU Sekolah Pro</h1>
+              <p class="text-slate-400 text-[13px] leading-snug px-2">Sistem Keuangan Digital Terpadu • ${esc(sch.nama)}</p>
             </div>
-            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-900/60">
-              <button type="button" onclick="state.authTab='login';render()" class="py-2 rounded-xl font-bold ${isLogin?'accent-bg':'text-slate-300'}">Masuk</button>
-              <button type="button" onclick="state.authTab='register';render()" class="py-2 rounded-xl font-bold ${!isLogin?'accent-bg':'text-slate-300'}">Daftar Akun</button>
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <button type="button" onclick="state.authTab='login';render()" class="py-2.5 rounded-xl font-extrabold text-[14px] transition ${isLogin?'bg-[#22d3ee] text-[#06101d]':'bg-transparent text-slate-200 hover:bg-slate-800/40'}">Masuk</button>
+              <button type="button" onclick="state.authTab='register';render()" class="py-2.5 rounded-xl font-extrabold text-[14px] transition ${!isLogin?'bg-[#22d3ee] text-[#06101d]':'bg-transparent text-slate-200 hover:bg-slate-800/40'}">Daftar Akun</button>
             </div>
             ${isLogin ? `
-              <form onsubmit="doLogin(event)" class="space-y-3">
-                <input id="loginId" oninput="saveLoginDraft()" value="${esc(window.state.loginDraft.id)}" required placeholder="Email atau NIP" class="inp w-full px-3.5 py-2.5 rounded-xl" />
+              <form onsubmit="doLogin(event)" class="space-y-3.5 pt-1">
+                <input id="loginId" oninput="saveLoginDraft()" value="${esc(window.state.loginDraft.id)}" required placeholder="Email atau NIP" class="w-full px-4 py-3 rounded-xl bg-[#e9eff6] text-slate-900 font-semibold text-[14px] border border-transparent outline-none focus:ring-2 focus:ring-cyan-400" />
                 <div class="relative">
-                  <input id="loginPass" type="${window.state.showLoginPass?'text':'password'}" oninput="saveLoginDraft()" value="${esc(window.state.loginDraft.pass)}" required placeholder="Kata Sandi" class="inp w-full px-3.5 py-2.5 pr-11 rounded-xl" />
-                  <button type="button" onclick="saveLoginDraft();state.showLoginPass=!state.showLoginPass;render()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-lg">${window.state.showLoginPass?'👁️':'🙈'}</button>
+                  <input id="loginPass" type="${window.state.showLoginPass?'text':'password'}" oninput="saveLoginDraft()" value="${esc(window.state.loginDraft.pass)}" required placeholder="Kata Sandi" class="w-full px-4 py-3 pr-12 rounded-xl bg-[#081020] text-white font-semibold text-[14px] border border-slate-700/80 outline-none focus:border-cyan-400" />
+                  <button type="button" onclick="saveLoginDraft();state.showLoginPass=!state.showLoginPass;render()" class="absolute right-3 top-1/2 -translate-y-1/2 text-lg leading-none">${window.state.showLoginPass?'👁️':'🙈'}</button>
                 </div>
-                <button class="w-full py-2.5 rounded-xl accent-bg">Masuk ke Aplikasi</button>
+                <button type="submit" class="w-full py-3 rounded-xl bg-[#22d3ee] hover:bg-[#06b6d4] text-[#06101d] font-extrabold text-[15px] shadow-lg shadow-cyan-500/20">Masuk ke Aplikasi</button>
               </form>
             ` : `
               <form onsubmit="doRegister(event)" class="space-y-2.5">
@@ -884,6 +886,31 @@
           <tbody>${window.db.arsip.map((a,i)=>`<tr class="border-b border-slate-800/50"><td class="p-2">${i+1}</td><td class="p-2">${esc(a.tgl)}</td><td class="p-2">${esc(a.pos)}</td><td class="p-2">${esc(a.pengirim)}</td><td class="p-2">${esc(a.tujuan)}</td><td class="p-2 text-emerald-400 font-bold">${rp(a.totalNominal)}</td><td class="p-2 no-print"><button onclick="delArsip('${a.id}')" class="px-2 py-0.5 rounded bg-rose-600 text-white">Hapus</button></td></tr>`).join('')}</tbody>
         </table>
       </div>`;
+
+    const renderDashboard = () => {
+      const sch = activeSchool();
+      const sCount = window.db.siswa.filter(s => s.sekolahId === window.db.activeSchoolId).length;
+      const totTrx = window.db.transaksi.filter(t => t.sekolahId === window.db.activeSchoolId).reduce((a, b) => a + Number(b.bayar || 0), 0);
+      const totTab = window.db.tabungan.filter(t => t.sekolahId === window.db.activeSchoolId).reduce((a, b) => a + Number(b.setor || 0) - Number(b.tarik || 0), 0);
+      const totPPG = window.db.iuranPPG.filter(x => x.sekolahId === window.db.activeSchoolId).reduce((a, b) => a + Number(b.nominal || 0), 0);
+      return `
+        <div class="space-y-4">
+          <div class="surface neon-card rounded-2xl p-4">
+            <h2 class="accent-text">📊 Dashboard SIMKEU — ${esc(sch.nama)}</h2>
+            <p class="opacity-75 mt-1">Selamat datang, <b>${esc(window.state.user?.nama || '')}</b> (${esc(window.state.user?.jabatan || '')}).</p>
+          </div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="surface neon-card rounded-2xl p-4"><p class="opacity-75">Total Siswa</p><h3 class="text-2xl accent-text mt-1">${sCount}</h3></div>
+            <div class="surface neon-card rounded-2xl p-4"><p class="opacity-75">Total Pembayaran</p><h3 class="text-xl text-emerald-400 mt-1">${rp(totTrx)}</h3></div>
+            <div class="surface neon-card rounded-2xl p-4"><p class="opacity-75">Saldo Tabungan</p><h3 class="text-xl text-amber-400 mt-1">${rp(totTab)}</h3></div>
+            <div class="surface neon-card rounded-2xl p-4"><p class="opacity-75">Total Iuran PPG</p><h3 class="text-xl text-sky-400 mt-1">${rp(totPPG)}</h3></div>
+          </div>
+          <div class="surface border rounded-2xl p-4">
+            <h3 class="accent-text mb-2">📌 Peraturan Sekolah</h3>
+            <p class="whitespace-pre-line opacity-85">${esc(sch.peraturan)}</p>
+          </div>
+        </div>`;
+    };
 
     window.render = () => {
       applyRoleTheme();

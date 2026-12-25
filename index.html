@@ -1768,10 +1768,12 @@
             <div class="flex flex-wrap justify-between items-center gap-2">
               <div>
                 <h2 class="text-lg font-extrabold text-cyan-400">🔄 Pembaharuan Aplikasi (Vercel)</h2>
-                <p class="text-slate-400">Simpan link Vercel aplikasi dan klik tombol di bawah untuk cek & update otomatis.</p>
+                <p class="text-slate-400">Simpan link Vercel aplikasi dan klik tombol di bawah untuk cek & update otomatis tanpa bentrok dengan versi lama.</p>
               </div>
-              <button type="button" id="btnAutoUpdate" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black shadow-lg">⚡ Update Otomatis Sekarang</button>
+              <button type="button" id="btnAutoUpdate" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black shadow-lg">⚡ Cek & Update Otomatis</button>
             </div>
+
+            <div id="updateStatusBox" class="hidden p-3.5 rounded-xl border text-xs space-y-2"></div>
 
             <form id="formUpdateUrl" class="space-y-2.5">
               <label class="block font-bold text-cyan-300">Link Vercel Aplikasi</label>
@@ -1784,7 +1786,7 @@
             <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
               <p class="font-bold text-amber-300">Status & Cara Kerja</p>
               <p class="text-slate-300">Link aktif: <span class="text-cyan-300 font-semibold">${esc(updateUrl || (window.location.origin + window.location.pathname))}</span></p>
-              <p class="text-slate-400">Saat <b>Update Otomatis Sekarang</b> diklik, data lokal & cloud disimpan dulu, cache browser/Service Worker dibersihkan, lalu aplikasi memuat ulang langsung dari link Vercel dengan versi terbaru.</p>
+              <p class="text-slate-400">Saat <b>Cek & Update Otomatis</b> diklik, sistem memeriksa versi terbaru di server tanpa menimpa/bentrok dengan versi lama. Jika ada pembaruan akan muncul <b>"Update tersedia, lanjutkan update"</b>, jika belum ada akan muncul <b>"Belum tersedia update, mohon bersabar gaeess"</b>.</p>
             </div>
           </div>`;
       };
@@ -2234,28 +2236,77 @@
 
         document.getElementById("btnAutoUpdate")?.addEventListener("click", async () => {
           const raw = (document.getElementById("inpUpdateUrl")?.value || db.updateUrl || "").trim();
+          const box = document.getElementById("updateStatusBox");
           if (raw && !/^https?:\/\//i.test(raw)) {
             return toast("Link Vercel tidak valid.");
           }
           db.updateUrl = raw;
           saveDB();
-          pushNotif("info", "🔄 Pembaharuan Aplikasi", `Memulai update otomatis dari ${raw || "sumber saat ini"}.`);
-          toast("Menyimpan data & memeriksa pembaruan...");
+
+          const showStatus = (cls, html) => {
+            if (!box) return;
+            box.className = `p-3.5 rounded-xl border text-xs space-y-2 ${cls}`;
+            box.innerHTML = html;
+          };
+
+          showStatus("bg-slate-900/80 border-cyan-500/40 text-cyan-200", `<p class="font-bold">🔍 Memeriksa pembaruan di server...</p>`);
+
+          const targetUrl = raw || (window.location.origin + window.location.pathname);
+          const sep = targetUrl.includes("?") ? "&" : "?";
+          const checkUrl = `${targetUrl}${sep}check=${Date.now()}`;
+
+          const applyUpdate = async () => {
+            showStatus("bg-emerald-500/15 border-emerald-400/50 text-emerald-200", `<p class="font-bold">⏳ Menyimpan data & memasang versi terbaru tanpa bentrok...</p>`);
+            saveDB();
+            try {
+              if ("caches" in window) {
+                const keys = await caches.keys();
+                await Promise.all(keys.map(k => caches.delete(k)));
+              }
+              if ("serviceWorker" in navigator) {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.map(r => r.unregister().catch(() => {})));
+              }
+            } catch (err) {}
+            pushNotif("info", "🔄 Pembaharuan Aplikasi", `Update otomatis dijalankan dari ${targetUrl}.`);
+            window.location.replace(`${targetUrl}${sep}v=${Date.now()}`);
+          };
 
           try {
-            if ("caches" in window) {
-              const keys = await caches.keys();
-              await Promise.all(keys.map(k => caches.delete(k)));
-            }
-            if ("serviceWorker" in navigator) {
-              const regs = await navigator.serviceWorker.getRegistrations();
-              await Promise.all(regs.map(r => r.update().catch(() => {})));
-            }
-          } catch (err) {}
+            const res = await fetch(checkUrl, { cache: "no-store" });
+            if (!res.ok) throw new Error("fetch_fail");
+            const remoteHtml = await res.text();
+            const localHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+            const norm = (s) => s.replace(/\s+/g, "").slice(0, 80000);
+            const hasUpdate = norm(remoteHtml) !== norm(localHtml);
 
-          const baseTarget = raw || (window.location.origin + window.location.pathname);
-          const sep = baseTarget.includes("?") ? "&" : "?";
-          window.location.replace(`${baseTarget}${sep}v=${Date.now()}`);
+            if (hasUpdate) {
+              toast("Update tersedia, lanjutkan update");
+              showStatus(
+                "bg-emerald-500/15 border-emerald-400/60 text-emerald-200",
+                `<p class="font-extrabold text-emerald-300 text-sm">✅ Update tersedia, lanjutkan update</p>
+                 <p class="text-slate-200">Versi terbaru terdeteksi di server. Data lama Anda tetap aman dan tidak akan bentrok.</p>
+                 <button type="button" id="btnProceedUpdate" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black">🚀 Lanjutkan Update Sekarang</button>`
+              );
+              document.getElementById("btnProceedUpdate")?.addEventListener("click", applyUpdate);
+            } else {
+              toast("Belum tersedia update, mohon bersabar gaeess");
+              showStatus(
+                "bg-amber-500/15 border-amber-400/50 text-amber-200",
+                `<p class="font-extrabold text-amber-300 text-sm">ℹ️ Belum tersedia update, mohon bersabar gaeess</p>
+                 <p class="text-slate-200">Aplikasi Anda sudah menggunakan versi paling baru.</p>`
+              );
+            }
+          } catch (err) {
+            toast("Belum tersedia update, mohon bersabar gaeess");
+            showStatus(
+              "bg-amber-500/15 border-amber-400/50 text-amber-200",
+              `<p class="font-extrabold text-amber-300 text-sm">ℹ️ Belum tersedia update, mohon bersabar gaeess</p>
+               <p class="text-slate-200">Tidak dapat mendeteksi versi baru saat ini (mungkin diblokir CORS atau offline).</p>
+               <button type="button" id="btnForceOpenVercel" class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-extrabold">Tetap Buka & Muat Ulang Link</button>`
+            );
+            document.getElementById("btnForceOpenVercel")?.addEventListener("click", applyUpdate);
+          }
         });
       };
 

@@ -195,6 +195,7 @@
       const defaultDB = () => ({
         activeSchoolId: "sch_1",
         logoCustom: "",
+        updateUrl: "",
         schools: [
           {
             id: "sch_1",
@@ -258,7 +259,8 @@
             users,
             customKas: parsed.customKas && typeof parsed.customKas === "object" ? parsed.customKas : {},
             ppg: parsed.ppg && typeof parsed.ppg === "object" ? parsed.ppg : {},
-            notifs: Array.isArray(parsed.notifs) ? parsed.notifs : base.notifs
+            notifs: Array.isArray(parsed.notifs) ? parsed.notifs : base.notifs,
+            updateUrl: typeof parsed.updateUrl === "string" ? parsed.updateUrl : base.updateUrl
           };
         } catch (err) {
           return defaultDB();
@@ -1563,6 +1565,34 @@
           </div>`;
       };
 
+      const renderPembaharuan = () => {
+        const updateUrl = (db.updateUrl || "").trim();
+        return `
+          <div class="surface border neon-cyan rounded-2xl p-4 space-y-4 text-xs">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h2 class="text-lg font-extrabold text-cyan-400">🔄 Pembaharuan Aplikasi (Vercel)</h2>
+                <p class="text-slate-400">Simpan link Vercel aplikasi dan klik tombol di bawah untuk cek & update otomatis.</p>
+              </div>
+              <button type="button" id="btnAutoUpdate" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black shadow-lg">⚡ Update Otomatis Sekarang</button>
+            </div>
+
+            <form id="formUpdateUrl" class="space-y-2.5">
+              <label class="block font-bold text-cyan-300">Link Vercel Aplikasi</label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="inpUpdateUrl" type="url" value="${esc(updateUrl)}" placeholder="https://nama-project.vercel.app" class="inp flex-1 px-3 py-2 rounded-xl text-sm" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-extrabold">Simpan Link</button>
+              </div>
+            </form>
+
+            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <p class="font-bold text-amber-300">Status & Cara Kerja</p>
+              <p class="text-slate-300">Link aktif: <span class="text-cyan-300 font-semibold">${esc(updateUrl || (window.location.origin + window.location.pathname))}</span></p>
+              <p class="text-slate-400">Saat <b>Update Otomatis Sekarang</b> diklik, data lokal & cloud disimpan dulu, cache browser/Service Worker dibersihkan, lalu aplikasi memuat ulang langsung dari link Vercel dengan versi terbaru.</p>
+            </div>
+          </div>`;
+      };
+
       const renderApp = () => {
         const u = state.user;
         const isAdmin = u.jabatan === "Admin";
@@ -1595,7 +1625,8 @@
           nav("dashboard", "📊", "Dashboard"),
           nav("siswa", "🎓", "Data Siswa"),
           isAdmin ? nav("verifikasi", "✅", "Verifikasi Akun") : "",
-          isAdmin ? nav("pengaturan", "⚙️", "Pengaturan Sekolah") : ""
+          isAdmin ? nav("pengaturan", "⚙️", "Pengaturan Sekolah") : "",
+          nav("pembaharuan", "🔄", "Pembaharuan")
         ].join("");
 
         const pembayaranItems = [
@@ -1645,6 +1676,7 @@
           case "arsip": content = renderArsip(); break;
           case "verifikasi": content = renderVerifikasi(); break;
           case "pengaturan": content = renderPengaturan(); break;
+          case "pembaharuan": content = renderPembaharuan(); break;
           default: content = renderDashboard();
         }
 
@@ -1986,6 +2018,44 @@
           sch.nipKepsek = document.getElementById("cfgNip").value.trim();
           sch.peraturan = document.getElementById("cfgPeraturan").value.trim();
           saveDB(); toast("Pengaturan tersimpan!"); render();
+        });
+
+        document.getElementById("formUpdateUrl")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const raw = (document.getElementById("inpUpdateUrl")?.value || "").trim();
+          if (raw && !/^https?:\/\//i.test(raw)) {
+            return toast("Link Vercel harus diawali http:// atau https://");
+          }
+          db.updateUrl = raw;
+          saveDB();
+          toast("Link Vercel tersimpan!");
+          render();
+        });
+
+        document.getElementById("btnAutoUpdate")?.addEventListener("click", async () => {
+          const raw = (document.getElementById("inpUpdateUrl")?.value || db.updateUrl || "").trim();
+          if (raw && !/^https?:\/\//i.test(raw)) {
+            return toast("Link Vercel tidak valid.");
+          }
+          db.updateUrl = raw;
+          saveDB();
+          pushNotif("info", "🔄 Pembaharuan Aplikasi", `Memulai update otomatis dari ${raw || "sumber saat ini"}.`);
+          toast("Menyimpan data & memeriksa pembaruan...");
+
+          try {
+            if ("caches" in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map(k => caches.delete(k)));
+            }
+            if ("serviceWorker" in navigator) {
+              const regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map(r => r.update().catch(() => {})));
+            }
+          } catch (err) {}
+
+          const baseTarget = raw || (window.location.origin + window.location.pathname);
+          const sep = baseTarget.includes("?") ? "&" : "?";
+          window.location.replace(`${baseTarget}${sep}v=${Date.now()}`);
         });
       };
 

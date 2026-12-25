@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="app-version" content="5.0.0" />
   <title>SIMKEU Sekolah Pro</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -2276,16 +2277,20 @@
             const res = await fetch(checkUrl, { cache: "no-store" });
             if (!res.ok) throw new Error("fetch_fail");
             const remoteHtml = await res.text();
-            const localHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
-            const norm = (s) => s.replace(/\s+/g, "").slice(0, 80000);
-            const hasUpdate = norm(remoteHtml) !== norm(localHtml);
+            const extractVersion = (html) => {
+              const m = html.match(/<meta\s+name=["']app-version["']\s+content=["']([^"']+)["']/i);
+              return m ? m[1].trim() : "";
+            };
+            const localVer = document.querySelector('meta[name="app-version"]')?.getAttribute("content")?.trim() || "";
+            const remoteVer = extractVersion(remoteHtml);
+            const hasUpdate = Boolean(remoteVer && localVer && remoteVer !== localVer);
 
             if (hasUpdate) {
               toast("Update tersedia, lanjutkan update");
               showStatus(
                 "bg-emerald-500/15 border-emerald-400/60 text-emerald-200",
                 `<p class="font-extrabold text-emerald-300 text-sm">✅ Update tersedia, lanjutkan update</p>
-                 <p class="text-slate-200">Versi terbaru terdeteksi di server. Data lama Anda tetap aman dan tidak akan bentrok.</p>
+                 <p class="text-slate-200">Versi terbaru (v${esc(remoteVer)}) terdeteksi di server (saat ini v${esc(localVer)}). Data lama Anda tetap aman dan tidak akan bentrok.</p>
                  <button type="button" id="btnProceedUpdate" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black">🚀 Lanjutkan Update Sekarang</button>`
               );
               document.getElementById("btnProceedUpdate")?.addEventListener("click", applyUpdate);
@@ -2294,7 +2299,7 @@
               showStatus(
                 "bg-amber-500/15 border-amber-400/50 text-amber-200",
                 `<p class="font-extrabold text-amber-300 text-sm">ℹ️ Belum tersedia update, mohon bersabar gaeess</p>
-                 <p class="text-slate-200">Aplikasi Anda sudah menggunakan versi paling baru.</p>`
+                 <p class="text-slate-200">Aplikasi Anda sudah menggunakan versi paling baru${localVer ? ` (v${esc(localVer)})` : ""}.</p>`
               );
             }
           } catch (err) {

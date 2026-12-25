@@ -323,6 +323,93 @@
       }
     };
 
+    window.saveLoginDraftFromDOM = () => {
+      const idEl = document.getElementById('loginId');
+      const passEl = document.getElementById('loginPass');
+      if (idEl) state.loginDraft.id = idEl.value;
+      if (passEl) state.loginDraft.pass = passEl.value;
+    };
+
+    window.saveRegDraftFromDOM = () => {
+      const g = (id) => document.getElementById(id);
+      if (g('regNama')) state.regDraft.nama = g('regNama').value;
+      if (g('regNip')) state.regDraft.nip = g('regNip').value;
+      if (g('regEmail')) state.regDraft.email = g('regEmail').value;
+      if (g('regPass')) state.regDraft.pass = g('regPass').value;
+      if (g('regSekolah')) state.regDraft.sekolahId = g('regSekolah').value;
+      if (g('regJabatan')) state.regDraft.jabatan = g('regJabatan').value;
+      if (g('regKelas')) state.regDraft.kelas = g('regKelas').value;
+      if (g('regRombel')) state.regDraft.rombel = g('regRombel').value;
+      if (g('regMapel')) state.regDraft.mapel = g('regMapel').value;
+      if (g('regTugas')) state.regDraft.tugas = g('regTugas').value;
+      if (g('regTugasManual')) state.regDraft.tugasManual = g('regTugasManual').value;
+    };
+
+    window.toggleLoginPass = () => {
+      saveLoginDraftFromDOM();
+      state.showPass = !state.showPass;
+      render();
+    };
+
+    window.toggleRegPass = () => {
+      saveRegDraftFromDOM();
+      state.showPass = !state.showPass;
+      render();
+    };
+
+    window.toggleTheme = () => {
+      document.documentElement.classList.toggle('dark');
+      render();
+    };
+
+    window.toggleSidebar = () => {
+      state.sidebarOpen = !state.sidebarOpen;
+      render();
+    };
+
+    window.toggleNotif = () => {
+      state.notifOpen = !state.notifOpen;
+      render();
+    };
+
+    window.toggleCat = (key) => {
+      state.cats[key] = !state.cats[key];
+      render();
+    };
+
+    window.goMenu = (id) => {
+      state.menu = id;
+      state.sidebarOpen = false;
+      state.notifOpen = false;
+      render();
+    };
+
+    window.__regJab = (val) => {
+      saveRegDraftFromDOM();
+      state.regDraft.jabatan = val;
+      render();
+    };
+
+    window.__regTugas = (val) => {
+      saveRegDraftFromDOM();
+      state.regDraft.tugas = val;
+      render();
+    };
+
+    window.startCamera = async () => {
+      saveRegDraftFromDOM();
+      state.regDraft.selfie = '';
+      render();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+        state.camStream = stream;
+        const v = document.getElementById('camVideo');
+        if (v) v.srcObject = stream;
+      } catch (err) {
+        toast('Kamera tidak dapat diakses: ' + (err.message || err), 'err');
+      }
+    };
+
     window.takeSelfie = () => {
       saveRegDraftFromDOM();
       const v = document.getElementById('camVideo');

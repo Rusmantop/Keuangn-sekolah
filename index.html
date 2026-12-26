@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="app-version" content="5.3.1" />
+  <meta name="app-version" content="5.3.0" />
   <meta name="theme-color" content="#082f49" />
-  <link rel="icon" type="image/png" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
-  <link rel="apple-touch-icon" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
+  <link rel="icon" type="image/png" href="1000044093.png" />
+  <link rel="apple-touch-icon" href="1000044093.png" />
   <title>SIMKEU Sekolah Pro - Multi-Sekolah</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -64,10 +64,10 @@
         font-family: "Times New Roman", Times, serif !important;
         font-size: 12pt !important;
         line-height: 1.35 !important;
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
-      .no-print, #sidebar, #toast, #authScreen, header, #modalOverlay, .screen-sign-block { display: none !important; }
+      .no-print, #sidebar, #toast, #authScreen, header, #modalOverlay, #floatingInputModal, .screen-sign-block { display: none !important; }
       .print-only { display: block !important; }
       #mainContent { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
       .print-card, .glass, .neon-border { background: #ffffff !important; color: #000000 !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
@@ -88,7 +88,27 @@
 </head>
 <body>
   <div id="app"></div>
-  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[120] hidden px-4 py-2.5 rounded-2xl bg-cyan-500 text-slate-950 font-bold text-xs shadow-2xl border border-cyan-200 max-w-[92vw] text-center"></div>
+
+  <!-- Toast Notifikasi -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[140] hidden px-4 py-2.5 rounded-2xl bg-cyan-500 text-slate-950 font-bold text-xs shadow-2xl border border-cyan-200 max-w-[92vw] text-center"></div>
+
+  <!-- Modal Form Mengambang di Tengah saat Mengetik -->
+  <div id="floatingInputModal" class="hidden fixed inset-0 z-[130] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md glass neon-border rounded-2xl p-4 space-y-3 border border-cyan-400/50 shadow-2xl">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="floatingInputTitle" class="text-sm font-black text-cyan-300 truncate">✏️ Edit Input</h3>
+        <button type="button" id="btnCloseFloating" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold">✕</button>
+      </div>
+      <div id="floatingInputFieldWrap"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <button type="button" id="btnFloatingDelete" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs">🗑️ Hapus</button>
+        <div class="flex gap-2">
+          <button type="button" id="btnFloatingCancel" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs">Batal</button>
+          <button type="button" id="btnFloatingSave" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs">💾 Simpan</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script>
     (() => {
@@ -97,8 +117,8 @@
       const THEME_KEY = "simkeu_sekolah_pro_theme_v5";
       const UPDATE_META_KEY = "simkeu_update_meta_v5";
 
-      // Logo Tut Wuri Handayani asli (resmi Wikimedia Commons Kemdikbud RI)
       const LOGO_TUT_WURI = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
+      const DEFAULT_APK_LOGO = "1000044093.png";
       const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/";
       const DEFAULT_SCHOOL = "SD Negeri Kecipir 01";
       const DEFAULT_SCHOOLS = [
@@ -153,8 +173,7 @@
       let memoryDB = null;
       let toastTimer = null;
 
-      // Helper toast agar semua notifikasi aksi tampil rapi dan tidak menyebabkan error
-      function toast(msg, duration = 2600) {
+      function toast(msg, duration = 2800) {
         const el = document.getElementById("toast");
         if (!el) return;
         el.textContent = String(msg || "");
@@ -195,8 +214,7 @@
         if (role === "Kepala Sekolah") return 1;
         if (role === "Guru Kelas") {
           const m = kelas.match(/([1-6])/);
-          const kNum = m ? Number(m[1]) : 9;
-          return 10 + kNum;
+          return 10 + (m ? Number(m[1]) : 9);
         }
         if (role === "Guru Mapel") return 20;
         if (role === "Staf / Tendik") return 30;
@@ -210,7 +228,7 @@
           schoolName: DEFAULT_SCHOOL,
           schools: [...DEFAULT_SCHOOLS],
           schoolLogo: LOGO_TUT_WURI,
-          apkLogo: LOGO_TUT_WURI,
+          apkLogo: DEFAULT_APK_LOGO,
           dinasLogo: LOGO_TUT_WURI,
           kopSuratImg: "",
           useKopGambar: false,
@@ -312,7 +330,7 @@
               if (!Array.isArray(merged.archives)) merged.archives = def.archives;
               if (!merged.posCatalog || typeof merged.posCatalog !== "object") merged.posCatalog = def.posCatalog;
               if (!merged.schoolLogo) merged.schoolLogo = LOGO_TUT_WURI;
-              if (!merged.apkLogo) merged.apkLogo = LOGO_TUT_WURI;
+              if (!merged.apkLogo) merged.apkLogo = DEFAULT_APK_LOGO;
               if (!merged.dinasLogo) merged.dinasLogo = LOGO_TUT_WURI;
               if (typeof merged.kopSuratImg !== "string") merged.kopSuratImg = "";
               if (typeof merged.useKopGambar !== "boolean") merged.useKopGambar = false;
@@ -471,7 +489,7 @@
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       const rp = (n) => formatRupiahDot(n);
       const getLogoSrc = () => (db && db.schoolLogo) || LOGO_TUT_WURI;
-      const getApkLogoSrc = () => (db && db.apkLogo) || getLogoSrc() || LOGO_TUT_WURI;
+      const getApkLogoSrc = () => (db && db.apkLogo) || DEFAULT_APK_LOGO || LOGO_TUT_WURI;
       const getDinasLogoSrc = () => (db && db.dinasLogo) || LOGO_TUT_WURI;
 
       function applyApkIcons() {
@@ -511,7 +529,7 @@
         const instansiLines = String(db.kopInstansi || "DINAS PENDIDIKAN").split("\n").map(l => `<div style="font-size:12pt;font-weight:700;">${esc(l)}</div>`).join("");
         return `
           <div class="print-only print-header">
-            <img src="${esc(getDinasLogoSrc())}" alt="Logo Dinas" />
+            <img src="${esc(getDinasLogoSrc())}" alt="Logo Dinas" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" />
             <div style="text-align:center;flex:1;padding:0 8px;">
               ${instansiLines}
               <div class="print-label">${esc(db.schoolName)}</div>
@@ -519,7 +537,7 @@
               <div class="print-label" style="margin-top:4px;">${esc(judul)}</div>
               <div>Tahun Ajaran ${esc(db.tahunAjaran)} • Dicetak: ${new Date().toLocaleDateString("id-ID")}</div>
             </div>
-            <img src="${esc(getLogoSrc())}" alt="Logo Sekolah" />
+            <img src="${esc(getLogoSrc())}" alt="Logo Sekolah" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" />
           </div>
         `;
       }
@@ -549,7 +567,6 @@
 
       function printSignBlock() { return signBlockHtml(true); }
 
-      // Modal pratinjau cetak A4 Landscape yang bekerja optimal di Browser/Link dan WebView APK Android
       function openPrintableHtmlModal(printHtml) {
         const modal = document.getElementById("modalOverlay");
         if (!modal) return;
@@ -560,8 +577,8 @@
           <div class="w-full max-w-5xl glass rounded-2xl p-4 sm:p-5 space-y-3 max-h-[92vh] flex flex-col border border-cyan-400/40 shadow-2xl">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-sm sm:text-base font-black text-cyan-300">🖨️ Pratinjau Cetak A4 Landscape (Link / HP / APK)</h3>
-                <p class="text-[11px] text-slate-300">Gunakan <b>Cetak Langsung</b>, atau klik <b>Simpan / Buka File Cetak (.html)</b> jika dialog cetak diblokir WebView APK.</p>
+                <h3 class="text-sm sm:text-base font-black text-cyan-300">🖨️ Pratinjau Cetak A4 Landscape (HP / PC / APK)</h3>
+                <p class="text-[11px] text-slate-300">Gunakan <b>Cetak Langsung</b> atau <b>Simpan / Buka File Cetak (.html)</b> jika dialog cetak diblokir WebView APK.</p>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" id="btnModalDirectPrint" class="px-3.5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs touch-manipulation">🖨️ Cetak Langsung</button>
@@ -573,26 +590,23 @@
           </div>
         `;
         document.getElementById("btnModalDirectPrint")?.addEventListener("click", () => {
+          try {
+            if (window.Android && typeof window.Android.print === "function") {
+              window.Android.print();
+              return;
+            }
+          } catch (e) {}
           const fr = document.getElementById("previewPrintFrame");
           try {
             if (fr && fr.contentWindow) {
               fr.contentWindow.focus();
               fr.contentWindow.print();
-              return;
+            } else {
+              window.print();
             }
-          } catch (e) {}
-          try {
-            const win = window.open("", "_blank", "width=1100,height=780");
-            if (win) {
-              win.document.open();
-              win.document.write(printHtml);
-              win.document.close();
-              win.focus();
-              setTimeout(() => { try { win.print(); } catch (err) {} }, 350);
-              return;
-            }
-          } catch (e) {}
-          try { window.print(); } catch (err) { toast("Dialog cetak diblokir WebView. Silakan klik Simpan / Buka File Cetak (.html)."); }
+          } catch (e) {
+            try { window.print(); } catch (err) { toast("Dialog cetak diblokir WebView. Silakan klik Simpan / Buka File Cetak (.html)."); }
+          }
         });
         document.getElementById("closePrintModal")?.addEventListener("click", () => {
           URL.revokeObjectURL(blobUrl);
@@ -601,7 +615,6 @@
         });
       }
 
-      // Fungsi cetak rapi A4 Landscape untuk link browser maupun APK WebView
       function triggerPrint() {
         saveDB();
         const main = document.getElementById("mainContent");
@@ -611,85 +624,50 @@
         }
         const clone = main.cloneNode(true);
         clone.querySelectorAll(".no-print, .screen-sign-block").forEach(el => el.remove());
+        clone.querySelectorAll("input, select, textarea").forEach(el => {
+          const span = document.createElement("span");
+          span.textContent = el.value || "";
+          el.replaceWith(span);
+        });
 
         const printHtml = `<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cetak Laporan - ${esc(db.schoolName)}</title>
   <style>
     @page { size: A4 landscape; margin: 12mm; }
     * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 12px;
-      background: #ffffff !important;
-      color: #000000 !important;
-      font-family: "Times New Roman", Times, serif;
-      font-size: 11.5pt;
-      line-height: 1.35;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
+    html, body { margin: 0; padding: 12px; background: #ffffff; color: #000000; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.35; }
     .print-only { display: block !important; }
-    .print-header {
-      display: flex !important;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 2.5px double #000000;
-      padding-bottom: 8px;
-      margin-bottom: 12px;
-    }
-    .print-header img { width: 64px; height: 64px; object-fit: contain; }
+    .print-header { display: flex !important; align-items: center; justify-content: space-between; border-bottom: 2px solid #000000; padding-bottom: 8px; margin-bottom: 12px; }
+    .print-header img { width: 62px; height: 62px; object-fit: contain; }
     .print-kop-img { width: 100%; max-height: 115px; object-fit: contain; display: block; }
-    h1, h2, h3, .print-label, th, thead th {
-      font-family: "Times New Roman", Times, serif;
-      font-size: 13pt;
-      font-weight: 700;
-      color: #000000 !important;
-      margin: 4px 0;
-    }
-    p, td, span, div, li, label, b {
-      font-family: "Times New Roman", Times, serif;
-      font-size: 11pt;
-      color: #000000 !important;
-    }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; page-break-inside: auto; }
-    tr { page-break-inside: avoid; page-break-after: auto; }
-    th, td { border: 1px solid #000000 !important; padding: 5px 7px; text-align: left; background: #ffffff !important; vertical-align: top; }
-    thead th { background: #f1f5f9 !important; text-align: left; }
-    tfoot td { font-weight: 700; background: #f1f5f9 !important; }
+    h1, h2, h3, .print-label, th, thead th { font-family: "Times New Roman", Times, serif; font-size: 14pt; font-weight: 700; color: #000000; margin: 4px 0; }
+    p, td, span, div, li, label, b { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #000000; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
+    tr { page-break-inside: avoid; }
+    th, td { border: 1px solid #000000; padding: 6px 8px; text-align: left; background: #ffffff; }
+    tfoot td { font-weight: 700; background: #f1f5f9; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
     .grid > div, .grid > button { border: 1px solid #000000; padding: 8px; text-align: left; background: #ffffff; }
-    input, select, textarea {
-      border: none !important;
-      background: transparent !important;
-      color: #000000 !important;
-      font-family: "Times New Roman", Times, serif !important;
-      font-size: 11pt !important;
-      padding: 0 !important;
-      width: auto !important;
-    }
     .sig-space { height: 72px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
     .sig-space img { max-height: 66px; max-width: 170px; object-fit: contain; }
-    .print-sign { display: flex !important; justify-content: space-between; margin-top: 22px; page-break-inside: avoid; }
+    .print-sign { display: flex !important; justify-content: space-between; margin-top: 20px; page-break-inside: avoid; }
     .print-sign > div { width: 42%; text-align: center; }
-    @media print {
-      body { padding: 0 !important; }
-    }
   </style>
 </head>
 <body>${clone.innerHTML}</body>
 </html>`;
 
-        // Deteksi WebView APK Android atau perangkat mobile agar selalu muncul pratinjau cetak rapi
-        const isWebView = /\bwv\b|Android.*Version\/\d+\.\d+|; wv\)/i.test(navigator.userAgent || "");
+        const ua = navigator.userAgent || "";
+        const isWebView = /\bwv\b|Android.*Version\/\d+\.\d+|; wv\)/i.test(ua) || typeof window.Android !== "undefined";
         if (isWebView) {
           openPrintableHtmlModal(printHtml);
           return;
         }
 
+        let printed = false;
         try {
           let iframe = document.getElementById("printFrame");
           if (iframe) iframe.remove();
@@ -700,18 +678,13 @@
           const doc = iframe.contentWindow.document;
           doc.open(); doc.write(printHtml); doc.close();
           setTimeout(() => {
-            try {
-              iframe.contentWindow.focus();
-              iframe.contentWindow.print();
-              setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 1200);
-            } catch (e) {
-              try { iframe.remove(); } catch (err) {}
-              openPrintableHtmlModal(printHtml);
-            }
-          }, 300);
-        } catch (e) {
-          openPrintableHtmlModal(printHtml);
-        }
+            try { iframe.contentWindow.focus(); iframe.contentWindow.print(); printed = true; } catch (e) { printed = false; }
+            setTimeout(() => {
+              try { iframe.remove(); } catch (e) {}
+              if (!printed) openPrintableHtmlModal(printHtml);
+            }, 900);
+          }, 260);
+        } catch (e) { openPrintableHtmlModal(printHtml); }
       }
 
       function exportRowsToExcel(filename, sheetName, headers, rows) {
@@ -725,7 +698,7 @@
 
       function logoOriginalImg() {
         return `<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white flex items-center justify-center shadow p-1 shrink-0 overflow-hidden border border-cyan-300/40">
-          <img src="${esc(getApkLogoSrc())}" alt="Logo Tut Wuri Handayani" class="w-full h-full object-contain" />
+          <img src="${esc(getApkLogoSrc())}" alt="Logo APK" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" class="w-full h-full object-contain" />
         </div>`;
       }
 
@@ -1162,19 +1135,19 @@
                   <button type="button" id="btnCollapseSidebar" class="hidden lg:inline-block text-xs px-2 py-1 rounded bg-slate-800 text-cyan-300">${sidebarCollapsed ? "»" : "«"}</button>
                   <button type="button" id="btnCloseMenu" class="lg:hidden text-slate-300 text-sm px-2">✕</button>
                 </div>
-                <div id="sidebarNavList" class="space-y-2 overflow-y-auto max-h-[calc(100vh-120px)]">
+                <div id="sidebarNavList" class="space-y-3 overflow-y-auto max-h-[calc(100vh-110px)] pr-1">
                   ${menuCategories().map(cat => {
                     const isOpen = Boolean(openMenuCategories[cat.key]);
                     return `
-                      <div class="space-y-1">
-                        <button type="button" data-cat="${cat.key}" class="cat-toggle-btn w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-[11px] font-black text-cyan-300/90 hover:bg-slate-800/60">
-                          <span class="sidebar-title uppercase tracking-wider">${esc(cat.title)}</span>
+                      <div class="space-y-1.5">
+                        <button type="button" data-cat="${cat.key}" class="cat-toggle-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-black text-cyan-300/90 hover:bg-slate-800/60 transition">
+                          <span class="sidebar-title uppercase tracking-widest">${esc(cat.title)}</span>
                           <span class="cat-arrow text-[10px]">${isOpen ? "▼" : "▶"}</span>
                         </button>
-                        <div class="${isOpen ? "block" : "hidden"} space-y-1">
+                        <div class="${isOpen ? "block" : "hidden"} space-y-1 pl-0.5">
                           ${cat.items.map(m => `
-                            <button type="button" data-page="${m.id}" title="${esc(m.label)}" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-left transition ${currentPage === m.id ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-800/80"}">
-                              <span class="text-base shrink-0">${m.icon}</span>
+                            <button type="button" data-page="${m.id}" title="${esc(m.label)}" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-extrabold text-left transition ${currentPage === m.id ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800/80 border border-transparent hover:border-slate-700/60"}">
+                              <span class="text-base shrink-0 leading-none">${m.icon}</span>
                               <span class="nav-label truncate">${esc(m.label)}</span>
                             </button>
                           `).join("")}
@@ -1267,7 +1240,7 @@
       }
 
       function renderProfil(main) {
-        const sigSrc = draftUserSig || currentUser.signature || "";
+        const sigSrc = draftUserSig === "CLEAR" ? "" : (draftUserSig || currentUser.signature || "");
         main.innerHTML = `
           <div class="glass neon-border rounded-2xl p-4 sm:p-5 space-y-4 max-w-2xl">
             <div class="space-y-1">
@@ -1465,11 +1438,14 @@
       }
 
       function renderBarang(main) {
+        const totalBeli = db.items.reduce((a, b) => a + Number(b.hargaBeli || 0), 0);
+        const totalJual = db.items.reduce((a, b) => a + Number(b.hargaJual || 0), 0);
         const totalLaba = db.items.reduce((a, b) => a + (Number(b.hargaJual || 0) - Number(b.hargaBeli || 0)) * Number(b.terjual || 0), 0);
         const totalKekurangan = db.items.reduce((a, b) => {
           const diff = (Number(b.hargaJual || 0) - Number(b.hargaBeli || 0)) * Number(b.terjual || 0);
           return a + (diff < 0 ? Math.abs(diff) : 0);
         }, 0);
+        const totalSelisihBersih = totalLaba - totalKekurangan;
 
         main.innerHTML = `
           ${printHeaderBlock("DAFTAR HARGA BARANG, LABA & KEKURANGAN")}
@@ -1486,8 +1462,8 @@
             </div>
             <form id="formAddItem" class="no-print grid grid-cols-1 sm:grid-cols-5 gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
               <input id="itNama" type="text" required placeholder="Nama Barang" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-              <input id="itBeli" type="number" required placeholder="Harga Beli" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-              <input id="itJual" type="number" required placeholder="Harga Jual" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+              <input id="itBeli" type="text" inputmode="numeric" required placeholder="Harga Beli (Rp)" class="rp-input px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300" />
+              <input id="itJual" type="text" inputmode="numeric" required placeholder="Harga Jual (Rp)" class="rp-input px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-cyan-300" />
               <div class="flex gap-2">
                 <input id="itTerjual" type="number" required value="1" placeholder="Qty" class="w-20 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
                 <button type="submit" class="flex-1 px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">+ Simpan</button>
@@ -1506,12 +1482,22 @@
                     return `
                       <tr class="border-b border-slate-800/80">
                         <td class="p-2">${i + 1}</td><td class="p-2 font-bold">${esc(it.nama)}</td><td class="p-2">${rp(it.hargaBeli)}</td><td class="p-2">${rp(it.hargaJual)}</td><td class="p-2">${it.terjual}</td>
-                        <td class="p-2 font-bold ${diff >= 0 ? "text-emerald-300" : "text-rose-300"}">${diff >= 0 ? "Laba " : "Kurang "}${rp(Math.abs(diff))}</td>
+                        <td class="p-2 font-bold ${diff >= 0 ? "text-emerald-300" : "text-rose-300"}">${diff === 0 ? "Pas (Rp 0)" : diff > 0 ? "Laba " + rp(diff) : "Kurang " + rp(Math.abs(diff))}</td>
                         <td class="p-2 no-print"><button type="button" data-del="${it.id}" class="del-item text-rose-400 font-bold">Hapus</button></td>
                       </tr>
                     `;
                   }).join("")}
                 </tbody>
+                <tfoot>
+                  <tr class="border-t-2 border-cyan-400/60 bg-slate-950/80 font-black text-cyan-200">
+                    <td colspan="2" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
+                    <td class="p-2.5">${rp(totalBeli)}</td>
+                    <td class="p-2.5">${rp(totalJual)}</td>
+                    <td class="p-2.5">${db.items.reduce((a, b) => a + Number(b.terjual || 0), 0)}</td>
+                    <td class="p-2.5 ${totalSelisihBersih >= 0 ? "text-emerald-300" : "text-rose-300"}">${totalSelisihBersih >= 0 ? "Laba " : "Kurang "}${rp(Math.abs(totalSelisihBersih))}</td>
+                    <td class="p-2.5 no-print"></td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </div>
@@ -1526,8 +1512,8 @@
           db.items.push({
             id: "it-" + Date.now(),
             nama: document.getElementById("itNama").value.trim(),
-            hargaBeli: Number(document.getElementById("itBeli").value || 0),
-            hargaJual: Number(document.getElementById("itJual").value || 0),
+            hargaBeli: parseRupiahDigits(document.getElementById("itBeli").value),
+            hargaJual: parseRupiahDigits(document.getElementById("itJual").value),
             terjual: Number(document.getElementById("itTerjual").value || 0)
           });
           saveDB(); renderBarang(main); toast("Barang ditambahkan.");
@@ -1684,7 +1670,7 @@
                   <select id="tabJenis" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white">
                     <option value="Masuk">Setor</option><option value="Keluar">Tarik</option>
                   </select>
-                  <input id="tabNominal" type="number" required placeholder="Nominal Tabungan" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
+                  <input id="tabNominal" type="text" inputmode="numeric" required placeholder="Nominal Tabungan (Rp)" class="rp-input w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm font-bold text-emerald-300" />
                   <input id="tabKet" type="text" placeholder="Keterangan" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
                   <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">Simpan Mutasi Tabungan</button>
                 </form>
@@ -1699,8 +1685,17 @@
                   <table class="w-full text-xs text-left border-collapse">
                     <thead><tr class="border-b border-slate-700 text-cyan-300"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Kelas</th><th class="p-2">Nama</th><th class="p-2">Setor</th><th class="p-2">Tarik</th><th class="p-2">Ket</th><th class="p-2 no-print">Aksi</th></tr></thead>
                     <tbody>
-                      ${rows.map((r, i) => `<tr class="border-b border-slate-800/80"><td class="p-2">${i+1}</td><td class="p-2">${esc(r.tanggal)}</td><td class="p-2">${esc(r.kelas||"-")}</td><td class="p-2 font-bold">${esc(r.keterangan)}</td><td class="p-2">${r.jenis==="Masuk"?rp(r.nominal):"-"}</td><td class="p-2">${r.jenis==="Keluar"?rp(r.nominal):"-"}</td><td class="p-2">${esc(r.catatan||"-")}</td><td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-tx text-rose-400 font-bold">Hapus</button></td></tr>`).join("")}
+                      ${rows.map((r, i) => `<tr class="border-b border-slate-800/80"><td class="p-2">${i+1}</td><td class="p-2">${esc(r.tanggal)}</td><td class="p-2">${esc(r.kelas||"-")}</td><td class="p-2 font-bold">${esc(r.keterangan)}</td><td class="p-2 text-emerald-300 font-bold">${r.jenis==="Masuk"?rp(r.nominal):"-"}</td><td class="p-2 text-rose-300 font-bold">${r.jenis==="Keluar"?rp(r.nominal):"-"}</td><td class="p-2">${esc(r.catatan||"-")}</td><td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-tx text-rose-400 font-bold">Hapus</button></td></tr>`).join("")}
                     </tbody>
+                    <tfoot>
+                      <tr class="border-t-2 border-cyan-400/60 bg-slate-950/80 font-black text-cyan-200">
+                        <td colspan="4" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
+                        <td class="p-2.5 text-emerald-300">${rp(masuk)}</td>
+                        <td class="p-2.5 text-rose-300">${rp(keluar)}</td>
+                        <td class="p-2.5 text-amber-300">Saldo: ${rp(masuk - keluar)}</td>
+                        <td class="p-2.5 no-print"></td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
                 <div class="flex justify-between items-center pt-2 border-t border-slate-700 text-sm font-black text-amber-300"><span>SALDO TABUNGAN</span><span>${rp(masuk - keluar)}</span></div>
@@ -1720,12 +1715,15 @@
           document.getElementById("btnPrintPos")?.addEventListener("click", triggerPrint);
           document.getElementById("formTabungan")?.addEventListener("submit", (e) => {
             e.preventDefault();
-            db.transactions.unshift({ id: "tx-" + Date.now(), pos: posKey, kelas: document.getElementById("tabKelas").value, tanggal: document.getElementById("tabTgl").value, keterangan: document.getElementById("tabNama").value.trim(), jenis: document.getElementById("tabJenis").value, nominal: Number(document.getElementById("tabNominal").value || 0), catatan: document.getElementById("tabKet").value.trim(), statusBayar: "Tercatat" });
+            db.transactions.unshift({ id: "tx-" + Date.now(), pos: posKey, kelas: document.getElementById("tabKelas").value, tanggal: document.getElementById("tabTgl").value, keterangan: document.getElementById("tabNama").value.trim(), jenis: document.getElementById("tabJenis").value, nominal: parseRupiahDigits(document.getElementById("tabNominal").value), catatan: document.getElementById("tabKet").value.trim(), statusBayar: "Tercatat" });
             saveDB(); renderPos(main, posKey); toast("Mutasi tabungan tersimpan.");
           });
           document.querySelectorAll(".del-tx").forEach(btn => btn.addEventListener("click", () => { db.transactions = db.transactions.filter(t => t.id !== btn.getAttribute("data-del")); saveDB(); renderPos(main, posKey); }));
           return;
         }
+
+        const totalHargaPos = rows.reduce((a, b) => a + Number(b.hargaItem || b.nominal || 0), 0);
+        const totalSelisihPos = masuk - totalHargaPos;
 
         main.innerHTML = `
           ${printHeaderBlock(`LAPORAN ${meta.label.toUpperCase()}`)}
@@ -1740,7 +1738,7 @@
               ${tabMode === "input" ? `
                 <form id="formAddPosItem" class="no-print space-y-2.5">
                   <input id="posItemNama" type="text" required placeholder="Nama Item ${esc(meta.label)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
-                  <input id="posItemHarga" type="number" required placeholder="Tarif / Harga ${esc(meta.label)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
+                  <input id="posItemHarga" type="text" inputmode="numeric" required placeholder="Tarif / Harga ${esc(meta.label)} (Rp)" class="rp-input w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm font-bold text-emerald-300" />
                   <button type="submit" class="w-full py-3 rounded-xl bg-cyan-400 text-slate-950 font-black text-sm">+ Tambah Item ${esc(meta.label)}</button>
                 </form>
               ` : `
@@ -1759,24 +1757,41 @@
                     <option value="">Item ${esc(meta.label)} (Default)</option>
                     ${posItems.map(it => `<option value="${esc(it.nama)}" data-harga="${it.harga}">${esc(it.nama)} (${rp(it.harga)})</option>`).join("")}
                   </select>
-                  <input id="txNominal" type="number" required placeholder="Nominal Bayar ${esc(meta.label)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
+                  <input id="txNominal" type="text" inputmode="numeric" required placeholder="Nominal Bayar ${esc(meta.label)} (Rp)" class="rp-input w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm font-bold text-emerald-300" />
+                  <div id="txStatusPreview" class="hidden px-3 py-2 rounded-xl text-xs font-black border"></div>
                   <button type="submit" class="w-full py-3 rounded-xl bg-cyan-400 text-slate-950 font-black text-sm">Simpan Pembayaran ${esc(meta.label)}</button>
                 </form>
               `}
             </div>
             <div class="glass neon-border rounded-2xl p-4 space-y-3">
               <h3 class="text-base font-black text-cyan-300">Rekap ${esc(meta.label)}</h3>
-              <p class="text-xs text-slate-300">Periode: <b>${monthNames[posMonth - 1]} ${posYear}</b> • Selisih: <b class="text-emerald-300">${masuk - keluar >= 0 ? "+" : ""}${rp(masuk - keluar)}</b></p>
+              <p class="text-xs text-slate-300">Periode: <b>${monthNames[posMonth - 1]} ${posYear}</b> • Selisih: <b class="${totalSelisihPos < 0 ? "text-rose-300" : totalSelisihPos > 0 ? "text-cyan-300" : "text-emerald-300"}">${totalSelisihPos === 0 ? "Lunas (Rp 0)" : totalSelisihPos < 0 ? "Kurang " + rp(Math.abs(totalSelisihPos)) : "Lebih " + rp(totalSelisihPos)}</b></p>
               <div class="no-print flex flex-wrap gap-2 items-center">
                 ${posMonthSelect}
                 <button type="button" id="btnPrintPos" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs">🖨️ Cetak A4</button>
               </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left border-collapse">
-                  <thead><tr class="border-b border-slate-700 text-cyan-300"><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama Siswa</th><th class="p-2">Tgl</th><th class="p-2">Item ${esc(meta.label)}</th><th class="p-2">Harga</th><th class="p-2">Bayar</th><th class="p-2">Status</th><th class="p-2 no-print">Aksi</th></tr></thead>
+                  <thead><tr class="border-b border-slate-700 text-cyan-300"><th class="p-2">No</th><th class="p-2">Kelas</th><th class="p-2">Nama Siswa</th><th class="p-2">Tgl</th><th class="p-2">Item ${esc(meta.label)}</th><th class="p-2">Harga</th><th class="p-2">Bayar</th><th class="p-2">Status / Selisih</th><th class="p-2 no-print">Aksi</th></tr></thead>
                   <tbody>
-                    ${rows.length === 0 ? `<tr><td colspan="9" class="p-4 text-center text-slate-400">Belum ada transaksi ${esc(meta.label)}.</td></tr>` : rows.map((r, i) => `<tr class="border-b border-slate-800/80"><td class="p-2">${i+1}</td><td class="p-2">${esc(r.kelas||"-")}</td><td class="p-2 font-bold">${esc(r.keterangan)}</td><td class="p-2">${esc(r.tanggal)}</td><td class="p-2">${esc(r.itemNama||"Default")}</td><td class="p-2">${rp(r.hargaItem||r.nominal)}</td><td class="p-2 font-bold">${rp(r.nominal)}</td><td class="p-2">${esc(r.statusBayar||"Lunas")}</td><td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-tx text-rose-400 font-bold">Hapus</button></td></tr>`).join("")}
+                    ${rows.length === 0 ? `<tr><td colspan="9" class="p-4 text-center text-slate-400">Belum ada transaksi ${esc(meta.label)}.</td></tr>` : rows.map((r, i) => {
+                      const hrg = Number(r.hargaItem || r.nominal || 0);
+                      const byr = Number(r.nominal || 0);
+                      const diff = byr - hrg;
+                      const stLabel = diff === 0 ? "Lunas" : diff < 0 ? `Kurang ${rp(Math.abs(diff))}` : `Lebih ${rp(diff)}`;
+                      const stCls = diff === 0 ? "text-emerald-300" : diff < 0 ? "text-rose-300" : "text-cyan-300";
+                      return `<tr class="border-b border-slate-800/80"><td class="p-2">${i+1}</td><td class="p-2">${esc(r.kelas||"-")}</td><td class="p-2 font-bold">${esc(r.keterangan)}</td><td class="p-2">${esc(r.tanggal)}</td><td class="p-2">${esc(r.itemNama||"Default")}</td><td class="p-2">${rp(hrg)}</td><td class="p-2 font-bold text-emerald-300">${rp(byr)}</td><td class="p-2 font-bold ${stCls}">${stLabel}</td><td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-tx text-rose-400 font-bold">Hapus</button></td></tr>`;
+                    }).join("")}
                   </tbody>
+                  <tfoot>
+                    <tr class="border-t-2 border-cyan-400/60 bg-slate-950/80 font-black text-cyan-200">
+                      <td colspan="5" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
+                      <td class="p-2.5">${rp(totalHargaPos)}</td>
+                      <td class="p-2.5 text-emerald-300">${rp(masuk)}</td>
+                      <td class="p-2.5 ${totalSelisihPos < 0 ? "text-rose-300" : totalSelisihPos > 0 ? "text-cyan-300" : "text-emerald-300"}">${totalSelisihPos === 0 ? "Lunas" : totalSelisihPos < 0 ? "Kurang " + rp(Math.abs(totalSelisihPos)) : "Lebih " + rp(totalSelisihPos)}</td>
+                      <td class="p-2.5 no-print"></td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
               <div class="flex justify-between items-center pt-2 border-t border-slate-700 text-sm font-black text-cyan-300"><span>TOTAL PENERIMAAN ${esc(meta.label.toUpperCase())}</span><span>${rp(masuk)}</span></div>
@@ -1801,17 +1816,47 @@
           e.preventDefault();
           db.posCatalog = db.posCatalog || {};
           db.posCatalog[posKey] = db.posCatalog[posKey] || [];
-          db.posCatalog[posKey].push({ nama: document.getElementById("posItemNama").value.trim(), harga: Number(document.getElementById("posItemHarga").value || 0) });
+          db.posCatalog[posKey].push({ nama: document.getElementById("posItemNama").value.trim(), harga: parseRupiahDigits(document.getElementById("posItemHarga").value) });
           saveDB(); renderPos(main, posKey); toast("Item tarif ditambahkan.");
         });
-        document.getElementById("txItem")?.addEventListener("change", (e) => { const h = Number(e.target.selectedOptions?.[0]?.getAttribute("data-harga") || 0); const nom = document.getElementById("txNominal"); if (nom && h > 0 && !nom.value) nom.value = h; });
+        const updateTxPreview = () => {
+          const sel = document.getElementById("txItem");
+          const nomInp = document.getElementById("txNominal");
+          const box = document.getElementById("txStatusPreview");
+          if (!box || !nomInp) return;
+          const hrg = Number(sel?.selectedOptions?.[0]?.getAttribute("data-harga") || 0);
+          const byr = parseRupiahDigits(nomInp.value);
+          if (hrg <= 0 || byr <= 0) { box.classList.add("hidden"); return; }
+          const diff = byr - hrg;
+          box.classList.remove("hidden");
+          if (diff === 0) {
+            box.className = "px-3 py-2 rounded-xl text-xs font-black border bg-emerald-500/20 border-emerald-400/50 text-emerald-300";
+            box.textContent = "Status: LUNAS (Pas)";
+          } else if (diff < 0) {
+            box.className = "px-3 py-2 rounded-xl text-xs font-black border bg-rose-500/20 border-rose-400/50 text-rose-300";
+            box.textContent = `Status: KURANG ${rp(Math.abs(diff))}`;
+          } else {
+            box.className = "px-3 py-2 rounded-xl text-xs font-black border bg-cyan-500/20 border-cyan-400/50 text-cyan-300";
+            box.textContent = `Status: LEBIH ${rp(diff)}`;
+          }
+        };
+        document.getElementById("txItem")?.addEventListener("change", (e) => {
+          const h = Number(e.target.selectedOptions?.[0]?.getAttribute("data-harga") || 0);
+          const nom = document.getElementById("txNominal");
+          if (nom && h > 0 && !nom.value) nom.value = rp(h);
+          updateTxPreview();
+        });
+        document.getElementById("txNominal")?.addEventListener("input", updateTxPreview);
         document.getElementById("formPosTx")?.addEventListener("submit", (e) => {
           e.preventDefault();
           const sel = document.getElementById("txItem");
           const hargaItem = Number(sel?.selectedOptions?.[0]?.getAttribute("data-harga") || 0);
-          const nominal = Number(document.getElementById("txNominal").value || 0);
-          db.transactions.unshift({ id: "tx-" + Date.now(), pos: posKey, kelas: document.getElementById("txKelas").value, tanggal: document.getElementById("txTanggal").value, keterangan: document.getElementById("txKet").value.trim(), itemNama: sel?.value || "Default", hargaItem: hargaItem || nominal, jenis: "Masuk", nominal, statusBayar: "Lunas" });
-          saveDB(); renderPos(main, posKey); toast("Pembayaran tersimpan.");
+          const nominal = parseRupiahDigits(document.getElementById("txNominal").value);
+          const hrgFinal = hargaItem || nominal;
+          const diff = nominal - hrgFinal;
+          const statusBayar = diff === 0 ? "Lunas" : diff < 0 ? `Kurang ${rp(Math.abs(diff))}` : `Lebih ${rp(diff)}`;
+          db.transactions.unshift({ id: "tx-" + Date.now(), pos: posKey, kelas: document.getElementById("txKelas").value, tanggal: document.getElementById("txTanggal").value, keterangan: document.getElementById("txKet").value.trim(), itemNama: sel?.value || "Default", hargaItem: hrgFinal, jenis: "Masuk", nominal, statusBayar });
+          saveDB(); renderPos(main, posKey); toast(`Pembayaran tersimpan (${statusBayar}).`);
         });
         document.querySelectorAll(".del-tx").forEach(btn => btn.addEventListener("click", () => { db.transactions = db.transactions.filter(t => t.id !== btn.getAttribute("data-del")); saveDB(); renderPos(main, posKey); }));
       }
@@ -1844,8 +1889,8 @@
                   ${["Kelas 1","Kelas 2","Kelas 3","Kelas 4","Kelas 5","Kelas 6"].map(k => `<option value="${k}">${k}</option>`).join("")}
                 </select>
                 <input id="kUraian" type="text" required placeholder="Uraian ${esc(title)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
-                <input id="kMasuk" type="number" placeholder="Masuk ${esc(title)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
-                <input id="kKeluar" type="number" placeholder="Keluar ${esc(title)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
+                <input id="kMasuk" type="text" inputmode="numeric" placeholder="Masuk ${esc(title)} (Rp)" class="rp-input w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm font-bold text-emerald-300" />
+                <input id="kKeluar" type="text" inputmode="numeric" placeholder="Keluar ${esc(title)} (Rp)" class="rp-input w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm font-bold text-rose-300" />
                 <input id="kKet" type="text" placeholder="Keterangan" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
                 <button type="submit" class="w-full py-3 rounded-xl bg-purple-500 text-white font-black text-sm">+ Simpan ${esc(title)}</button>
               </form>
@@ -1860,8 +1905,18 @@
                 <table class="w-full text-xs text-left border-collapse">
                   <thead><tr class="border-b border-slate-700 text-cyan-300"><th class="p-2">No</th><th class="p-2">Tgl</th><th class="p-2">Kelas</th><th class="p-2">Uraian ${esc(title)}</th><th class="p-2">Masuk</th><th class="p-2">Keluar</th><th class="p-2">Saldo</th><th class="p-2">Ket</th><th class="p-2 no-print">Aksi</th></tr></thead>
                   <tbody>
-                    ${rows.length === 0 ? `<tr><td colspan="9" class="p-4 text-center text-slate-400">Belum ada transaksi.</td></tr>` : rows.map((r, i) => `<tr class="border-b border-slate-800/80"><td class="p-2">${i+1}</td><td class="p-2">${esc(r.tanggal)}</td><td class="p-2">${esc(r.kelas||"Umum / Sekolah")}</td><td class="p-2 font-bold">${esc(r.uraian)}</td><td class="p-2">${r.jenis==="Masuk"?rp(r.nominal):"-"}</td><td class="p-2">${r.jenis==="Keluar"?rp(r.nominal):"-"}</td><td class="p-2">${rp(masuk-keluar)}</td><td class="p-2">${esc(r.keterangan||"-")}</td><td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-kas text-rose-400 font-bold">Hapus</button></td></tr>`).join("")}
+                    ${rows.length === 0 ? `<tr><td colspan="9" class="p-4 text-center text-slate-400">Belum ada transaksi.</td></tr>` : rows.map((r, i) => `<tr class="border-b border-slate-800/80"><td class="p-2">${i+1}</td><td class="p-2">${esc(r.tanggal)}</td><td class="p-2">${esc(r.kelas||"Umum / Sekolah")}</td><td class="p-2 font-bold">${esc(r.uraian)}</td><td class="p-2 text-emerald-300 font-bold">${r.jenis==="Masuk"?rp(r.nominal):"-"}</td><td class="p-2 text-rose-300 font-bold">${r.jenis==="Keluar"?rp(r.nominal):"-"}</td><td class="p-2">${rp(masuk-keluar)}</td><td class="p-2">${esc(r.keterangan||"-")}</td><td class="p-2 no-print"><button type="button" data-del="${r.id}" class="del-kas text-rose-400 font-bold">Hapus</button></td></tr>`).join("")}
                   </tbody>
+                  <tfoot>
+                    <tr class="border-t-2 border-cyan-400/60 bg-slate-950/80 font-black text-cyan-200">
+                      <td colspan="4" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
+                      <td class="p-2.5 text-emerald-300">${rp(masuk)}</td>
+                      <td class="p-2.5 text-rose-300">${rp(keluar)}</td>
+                      <td class="p-2.5 text-amber-300">${rp(masuk - keluar)}</td>
+                      <td class="p-2.5"></td>
+                      <td class="p-2.5 no-print"></td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
               <div class="flex justify-between items-center pt-2 border-t border-slate-700 text-sm font-black text-cyan-300"><span>SALDO ${esc(title.toUpperCase())}</span><span>${rp(masuk - keluar)}</span></div>
@@ -1877,8 +1932,8 @@
         document.getElementById("btnPrintKas")?.addEventListener("click", triggerPrint);
         document.getElementById("formAddKas")?.addEventListener("submit", (e) => {
           e.preventDefault();
-          const m = Number(document.getElementById("kMasuk").value || 0);
-          const k = Number(document.getElementById("kKeluar").value || 0);
+          const m = parseRupiahDigits(document.getElementById("kMasuk").value);
+          const k = parseRupiahDigits(document.getElementById("kKeluar").value);
           const tgl = document.getElementById("kTanggal").value || new Date().toISOString().slice(0, 10);
           const kelas = document.getElementById("kKelas").value || "Umum / Sekolah";
           const uraian = document.getElementById("kUraian").value.trim();
@@ -1928,7 +1983,7 @@
 
             <div class="no-print flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
               <label class="text-xs font-bold text-cyan-200">Nominal Massal (Rp):</label>
-              <input id="ppgBulkNominal" type="text" inputmode="numeric" value="${esc(rp(db.ppgDefaultNominal || 100000))}" class="w-40 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300" />
+              <input id="ppgBulkNominal" type="text" inputmode="numeric" value="${esc(rp(db.ppgDefaultNominal || 100000))}" class="rp-input w-40 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-emerald-300" />
               <button type="button" id="btnApplyBulkPPG" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Terapkan ke Semua</button>
             </div>
 
@@ -1951,7 +2006,7 @@
                         <div class="text-[10px] text-slate-400">${esc(m.jabatan || "")}</div>
                       </td>
                       <td class="p-2">
-                        <input type="text" inputmode="numeric" data-idx="${idx}" value="${esc(rp(m.nominal || 0))}" class="ppg-nom-input w-32 px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-xs font-bold text-emerald-300" />
+                        <input type="text" inputmode="numeric" data-idx="${idx}" value="${esc(rp(m.nominal || 0))}" class="ppg-nom-input rp-input w-32 px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-xs font-bold text-emerald-300" />
                       </td>
                       ${Array.from({ length: 12 }, (_, i) => `<td class="p-2 text-center"><button type="button" data-idx="${idx}" data-b="${i}" class="toggle-ppg px-1.5 py-0.5 rounded ${m.bulan?.[i] ? "bg-emerald-500 text-slate-950 font-black" : "bg-slate-800 text-slate-400"}">${m.bulan?.[i] ? "✓" : "-"}</button></td>`).join("")}
                     </tr>
@@ -1997,10 +2052,6 @@
         });
 
         const bulkInp = document.getElementById("ppgBulkNominal");
-        bulkInp?.addEventListener("input", (e) => {
-          const val = parseRupiahDigits(e.target.value);
-          e.target.value = formatRupiahDot(val);
-        });
         document.getElementById("btnApplyBulkPPG")?.addEventListener("click", () => {
           const val = parseRupiahDigits(bulkInp?.value || "0");
           db.ppgDefaultNominal = val;
@@ -2030,6 +2081,14 @@
       }
 
       function renderRekap(main) {
+        const totalMasukAll = POS_LIST.reduce((sum, p) => {
+          const posTx = (p.mode === "kas" ? db.kasTransactions.filter(t => t.kas === p.key) : db.transactions.filter(t => t.pos === p.key)).filter(t => (t.tanggal || "").startsWith(filterBulan));
+          return sum + posTx.filter(t => t.jenis === "Masuk").reduce((a, b) => a + Number(b.nominal || 0), 0);
+        }, 0);
+        const totalKeluarAll = POS_LIST.reduce((sum, p) => {
+          const posTx = (p.mode === "kas" ? db.kasTransactions.filter(t => t.kas === p.key) : db.transactions.filter(t => t.pos === p.key)).filter(t => (t.tanggal || "").startsWith(filterBulan));
+          return sum + posTx.filter(t => t.jenis === "Keluar").reduce((a, b) => a + Number(b.nominal || 0), 0);
+        }, 0);
         main.innerHTML = `
           ${printHeaderBlock(`REKAP & ARSIP KEUANGAN BULAN ${filterBulan}`)}
           <div class="glass neon-border rounded-2xl p-4 space-y-4">
@@ -2050,9 +2109,17 @@
                     const posTx = (p.mode === "kas" ? db.kasTransactions.filter(t => t.kas === p.key) : db.transactions.filter(t => t.pos === p.key)).filter(t => (t.tanggal || "").startsWith(filterBulan));
                     const masuk = posTx.filter(t => t.jenis === "Masuk").reduce((a, b) => a + Number(b.nominal || 0), 0);
                     const keluar = posTx.filter(t => t.jenis === "Keluar").reduce((a, b) => a + Number(b.nominal || 0), 0);
-                    return `<tr class="border-b border-slate-800/80"><td class="p-2">${i + 1}</td><td class="p-2 font-bold">${p.icon} ${esc(p.label)}</td><td class="p-2">${rp(masuk)}</td><td class="p-2">${rp(keluar)}</td><td class="p-2 font-bold">${rp(masuk - keluar)}</td></tr>`;
+                    return `<tr class="border-b border-slate-800/80"><td class="p-2">${i + 1}</td><td class="p-2 font-bold">${p.icon} ${esc(p.label)}</td><td class="p-2 text-emerald-300 font-bold">${rp(masuk)}</td><td class="p-2 text-rose-300 font-bold">${rp(keluar)}</td><td class="p-2 font-bold">${rp(masuk - keluar)}</td></tr>`;
                   }).join("")}
                 </tbody>
+                <tfoot>
+                  <tr class="border-t-2 border-cyan-400/60 bg-slate-950/80 font-black text-cyan-200">
+                    <td colspan="2" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
+                    <td class="p-2.5 text-emerald-300">${rp(totalMasukAll)}</td>
+                    <td class="p-2.5 text-rose-300">${rp(totalKeluarAll)}</td>
+                    <td class="p-2.5 text-amber-300">${rp(totalMasukAll - totalKeluarAll)}</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
             ${db.archives.length > 0 ? `
@@ -2167,10 +2234,10 @@
 
             <div class="p-3.5 rounded-xl bg-slate-950/70 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
-                <img id="apkLogoPreviewImg" src="${esc(previewApkLogo)}" alt="Logo APK" class="w-14 h-14 rounded-xl bg-white p-1 object-contain border border-emerald-400/50 shrink-0" />
+                <img id="apkLogoPreviewImg" src="${esc(previewApkLogo)}" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" alt="Logo APK" class="w-14 h-14 rounded-xl bg-white p-1 object-contain border border-emerald-400/50 shrink-0" />
                 <div class="min-w-0">
                   <p class="text-xs font-extrabold text-emerald-300">📱 Logo APK / Ikon Aplikasi (Admin)</p>
-                  <p class="text-[11px] text-slate-300">Otomatis memperbarui ikon tab browser, login, header &amp; bookmark HP.</p>
+                  <p class="text-[11px] text-slate-300">Default: <code>1000044093.png</code>. Otomatis langsung sinkron ke header &amp; ikon tab saat diupload.</p>
                 </div>
               </div>
               <div class="no-print flex flex-wrap gap-1.5">
@@ -2183,7 +2250,7 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
-                <img id="logoPreviewImg" src="${esc(previewLogo)}" alt="Logo Sekolah" class="w-14 h-14 rounded-lg bg-white p-1 object-contain border border-cyan-400/40 shrink-0" />
+                <img id="logoPreviewImg" src="${esc(previewLogo)}" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" alt="Logo Sekolah" class="w-14 h-14 rounded-lg bg-white p-1 object-contain border border-cyan-400/40 shrink-0" />
                 <div class="space-y-1.5 min-w-0">
                   <p class="text-xs font-bold text-cyan-200">Logo Sekolah</p>
                   <div class="no-print flex flex-wrap gap-1.5">
@@ -2196,7 +2263,7 @@
               </div>
 
               <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
-                <img id="dinasPreviewImg" src="${esc(previewDinas)}" alt="Logo Dinas" class="w-14 h-14 rounded-lg bg-white p-1 object-contain border border-cyan-400/40 shrink-0" />
+                <img id="dinasPreviewImg" src="${esc(previewDinas)}" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" alt="Logo Dinas" class="w-14 h-14 rounded-lg bg-white p-1 object-contain border border-cyan-400/40 shrink-0" />
                 <div class="space-y-1.5 min-w-0">
                   <p class="text-xs font-bold text-cyan-200">Logo Dinas Pendidikan</p>
                   <div class="no-print flex flex-wrap gap-1.5">
@@ -2279,29 +2346,64 @@
           const file = e.target.files?.[0]; if (!file) return;
           const r = new FileReader();
           r.onload = (ev) => {
-            draftApkLogo = String(ev.target.result || "");
-            const img = document.getElementById("apkLogoPreviewImg");
-            if (img && draftApkLogo) img.src = draftApkLogo;
-            toast("Logo APK dipilih. Klik Simpan untuk menerapkan ke aplikasi.");
+            const dataUrl = String(ev.target.result || "");
+            draftApkLogo = dataUrl;
+            db.apkLogo = dataUrl;
+            applyApkIcons();
+            saveDB();
+            renderApp();
+            toast("Logo APK berhasil diupload & disinkronkan ke header!");
           };
           r.readAsDataURL(file);
         });
         document.getElementById("btnResetApkLogo")?.addEventListener("click", () => {
-          draftApkLogo = LOGO_TUT_WURI;
-          const img = document.getElementById("apkLogoPreviewImg");
-          if (img) img.src = LOGO_TUT_WURI;
-          toast("Logo APK direset ke Tut Wuri Handayani asli.");
+          draftApkLogo = DEFAULT_APK_LOGO;
+          db.apkLogo = DEFAULT_APK_LOGO;
+          applyApkIcons();
+          saveDB();
+          renderApp();
+          toast("Logo APK direset ke default (1000044093.png).");
         });
         document.getElementById("inpLogoFile")?.addEventListener("change", (e) => {
           const file = e.target.files?.[0]; if (!file) return;
-          const r = new FileReader(); r.onload = (ev) => { draftSchoolLogo = String(ev.target.result || ""); const img = document.getElementById("logoPreviewImg"); if (img && draftSchoolLogo) img.src = draftSchoolLogo; toast("Logo sekolah dipilih."); }; r.readAsDataURL(file);
+          const r = new FileReader();
+          r.onload = (ev) => {
+            const dataUrl = String(ev.target.result || "");
+            draftSchoolLogo = dataUrl;
+            db.schoolLogo = dataUrl;
+            saveDB();
+            renderPengaturan(main);
+            toast("Logo sekolah berhasil diupload & disimpan.");
+          };
+          r.readAsDataURL(file);
         });
-        document.getElementById("btnResetLogo")?.addEventListener("click", () => { draftSchoolLogo = LOGO_TUT_WURI; const img = document.getElementById("logoPreviewImg"); if (img) img.src = LOGO_TUT_WURI; toast("Logo sekolah direset."); });
+        document.getElementById("btnResetLogo")?.addEventListener("click", () => {
+          draftSchoolLogo = LOGO_TUT_WURI;
+          db.schoolLogo = LOGO_TUT_WURI;
+          saveDB();
+          renderPengaturan(main);
+          toast("Logo sekolah direset.");
+        });
         document.getElementById("inpDinasFile")?.addEventListener("change", (e) => {
           const file = e.target.files?.[0]; if (!file) return;
-          const r = new FileReader(); r.onload = (ev) => { draftDinasLogo = String(ev.target.result || ""); const img = document.getElementById("dinasPreviewImg"); if (img && draftDinasLogo) img.src = draftDinasLogo; toast("Logo dinas dipilih."); }; r.readAsDataURL(file);
+          const r = new FileReader();
+          r.onload = (ev) => {
+            const dataUrl = String(ev.target.result || "");
+            draftDinasLogo = dataUrl;
+            db.dinasLogo = dataUrl;
+            saveDB();
+            renderPengaturan(main);
+            toast("Logo dinas berhasil diupload & disimpan.");
+          };
+          r.readAsDataURL(file);
         });
-        document.getElementById("btnResetDinas")?.addEventListener("click", () => { draftDinasLogo = LOGO_TUT_WURI; const img = document.getElementById("dinasPreviewImg"); if (img) img.src = LOGO_TUT_WURI; toast("Logo dinas direset."); });
+        document.getElementById("btnResetDinas")?.addEventListener("click", () => {
+          draftDinasLogo = LOGO_TUT_WURI;
+          db.dinasLogo = LOGO_TUT_WURI;
+          saveDB();
+          renderPengaturan(main);
+          toast("Logo dinas direset.");
+        });
         document.getElementById("inpKopFile")?.addEventListener("change", (e) => {
           const file = e.target.files?.[0]; if (!file) return;
           const r = new FileReader(); r.onload = (ev) => { draftKopImg = String(ev.target.result || ""); db.useKopGambar = true; renderPengaturan(main); toast("Kop surat dipilih."); }; r.readAsDataURL(file);
@@ -2335,7 +2437,7 @@
           db.kopAlamat = (document.getElementById("setKopAlamat")?.value || db.kopAlamat || "").trim();
           db.useKopGambar = Boolean(document.getElementById("cbUseKopGambar")?.checked);
           db.schoolLogo = draftSchoolLogo || db.schoolLogo || LOGO_TUT_WURI;
-          db.apkLogo = draftApkLogo || db.apkLogo || LOGO_TUT_WURI;
+          db.apkLogo = draftApkLogo || db.apkLogo || DEFAULT_APK_LOGO;
           db.dinasLogo = draftDinasLogo || db.dinasLogo || LOGO_TUT_WURI;
           if (draftKopImg === "CLEAR") db.kopSuratImg = "";
           else if (draftKopImg) db.kopSuratImg = draftKopImg;
@@ -2348,7 +2450,7 @@
         document.getElementById("btnRestoreInitial")?.addEventListener("click", () => {
           const def = makeDefaultDB();
           db = { ...def, users: db.users };
-          draftSchoolLogo = ""; draftDinasLogo = ""; draftKopImg = ""; draftKepsekSig = "";
+          draftSchoolLogo = ""; draftApkLogo = ""; draftDinasLogo = ""; draftKopImg = ""; draftKepsekSig = "";
           syncPPGWithAccounts(false);
           saveDB(); renderApp(); toast("Semua data awal dokumen telah dipulihkan.");
         });
@@ -2414,6 +2516,98 @@
           }
         });
       }
+
+      // === Fitur Form Mengambang di Tengah saat Mengetik (Simpan / Hapus / Batal) ===
+      let activeFloatingTarget = null;
+      let ignoreNextFloat = false;
+
+      function closeFloatingInputModal() {
+        const modal = document.getElementById("floatingInputModal");
+        if (modal) modal.classList.add("hidden");
+        activeFloatingTarget = null;
+      }
+
+      function saveFloatingInputValue() {
+        const editor = document.getElementById("floatingInputEditor");
+        if (activeFloatingTarget && editor) {
+          activeFloatingTarget.value = editor.value;
+          activeFloatingTarget.dispatchEvent(new Event("input", { bubbles: true }));
+          activeFloatingTarget.dispatchEvent(new Event("change", { bubbles: true }));
+          toast("Input disimpan.");
+        }
+        ignoreNextFloat = true;
+        closeFloatingInputModal();
+        setTimeout(() => { ignoreNextFloat = false; }, 250);
+      }
+
+      function openFloatingInputModal(target) {
+        if (!target || ignoreNextFloat) return;
+        const modal = document.getElementById("floatingInputModal");
+        const titleEl = document.getElementById("floatingInputTitle");
+        const wrap = document.getElementById("floatingInputFieldWrap");
+        if (!modal || !titleEl || !wrap) return;
+        activeFloatingTarget = target;
+        const label = target.getAttribute("placeholder") || target.previousElementSibling?.textContent?.trim() || target.getAttribute("aria-label") || "Edit Teks / Nominal";
+        titleEl.textContent = "✏️ " + label;
+        const isTextarea = target.tagName === "TEXTAREA";
+        const type = isTextarea ? "textarea" : (target.getAttribute("type") || "text");
+        if (isTextarea) {
+          wrap.innerHTML = `<textarea id="floatingInputEditor" rows="4" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-cyan-500/40 text-sm text-white outline-none focus:border-cyan-400" placeholder="${esc(label)}"></textarea>`;
+        } else {
+          const inputmode = target.getAttribute("inputmode") || "";
+          wrap.innerHTML = `<input id="floatingInputEditor" type="${esc(type)}" ${inputmode ? `inputmode="${esc(inputmode)}"` : ""} class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-cyan-500/40 text-sm font-bold text-white outline-none focus:border-cyan-400" placeholder="${esc(label)}" />`;
+        }
+        const editor = document.getElementById("floatingInputEditor");
+        if (editor) {
+          editor.value = target.value || "";
+          if (target.classList.contains("rp-input") || target.classList.contains("ppg-nom-input") || target.id === "ppgBulkNominal") {
+            editor.addEventListener("input", () => {
+              const d = parseRupiahDigits(editor.value);
+              editor.value = d ? formatRupiahDot(d) : "";
+            });
+          }
+          editor.addEventListener("keydown", (ev) => {
+            if (!isTextarea && ev.key === "Enter") {
+              ev.preventDefault();
+              saveFloatingInputValue();
+            }
+          });
+        }
+        modal.classList.remove("hidden");
+        setTimeout(() => editor?.focus(), 60);
+      }
+
+      document.getElementById("btnFloatingSave")?.addEventListener("click", saveFloatingInputValue);
+      document.getElementById("btnFloatingDelete")?.addEventListener("click", () => {
+        const editor = document.getElementById("floatingInputEditor");
+        if (editor) editor.value = "";
+        if (activeFloatingTarget) {
+          activeFloatingTarget.value = "";
+          activeFloatingTarget.dispatchEvent(new Event("input", { bubbles: true }));
+          activeFloatingTarget.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        toast("Isi input dihapus.");
+        closeFloatingInputModal();
+      });
+      document.getElementById("btnFloatingCancel")?.addEventListener("click", closeFloatingInputModal);
+      document.getElementById("btnCloseFloating")?.addEventListener("click", closeFloatingInputModal);
+
+      document.addEventListener("focusin", (e) => {
+        const el = e.target;
+        if (!el || el.closest("#floatingInputModal")) return;
+        const tag = el.tagName;
+        if (tag === "TEXTAREA" || (tag === "INPUT" && ["text","number","email","url","search","tel","password"].includes((el.getAttribute("type") || "text").toLowerCase()))) {
+          openFloatingInputModal(el);
+        }
+      });
+
+      document.addEventListener("input", (e) => {
+        const el = e.target;
+        if (el && el.classList && el.classList.contains("rp-input")) {
+          const digits = parseRupiahDigits(el.value);
+          el.value = digits ? formatRupiahDot(digits) : "";
+        }
+      });
 
       window.__print = triggerPrint;
       applyApkIcons();

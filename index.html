@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="app-version" content="5.3.0" />
+  <meta name="app-version" content="5.3.1" />
   <meta name="theme-color" content="#082f49" />
   <link rel="icon" type="image/png" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
   <link rel="apple-touch-icon" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
@@ -64,8 +64,8 @@
         font-family: "Times New Roman", Times, serif !important;
         font-size: 12pt !important;
         line-height: 1.35 !important;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
       }
       .no-print, #sidebar, #toast, #authScreen, header, #modalOverlay, .screen-sign-block { display: none !important; }
       .print-only { display: block !important; }
@@ -97,6 +97,7 @@
       const THEME_KEY = "simkeu_sekolah_pro_theme_v5";
       const UPDATE_META_KEY = "simkeu_update_meta_v5";
 
+      // Logo Tut Wuri Handayani asli (resmi Wikimedia Commons Kemdikbud RI)
       const LOGO_TUT_WURI = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
       const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/";
       const DEFAULT_SCHOOL = "SD Negeri Kecipir 01";
@@ -106,13 +107,14 @@
         "SD Negeri Karangdempel 02"
       ];
 
-      const manualFirebaseConfig = window.__firebase_config || { apiKey: "AIzaSyDbmt0JsDKyDRUBi3cj2kC6QoOHFyYjFOw",
-  authDomain: "keuangan-sekolah-c8812.firebaseapp.com",
-  projectId: "keuangan-sekolah-c8812",
-  storageBucket: "keuangan-sekolah-c8812.firebasestorage.app",
-  messagingSenderId: "215124141617",
-  appId: "1:215124141617:web:10ebd2694d776b5b289710"
-};
+      const manualFirebaseConfig = window.__firebase_config || {
+        apiKey: "AIzaSyDbmt0JsDKyDRUBi3cj2kC6QoOHFyYjFOw",
+        authDomain: "keuangan-sekolah-c8812.firebaseapp.com",
+        projectId: "keuangan-sekolah-c8812",
+        storageBucket: "keuangan-sekolah-c8812.firebasestorage.app",
+        messagingSenderId: "215124141617",
+        appId: "1:215124141617:web:10ebd2694d776b5b289710"
+      };
       let firebaseDB = null;
       let cloudConnected = false;
       try {
@@ -134,7 +136,6 @@
         { key: "ppg", label: "Iuran PPG", icon: "🧾", tugas: "Pemegang Tugas Iuran PPG", mode: "kas", badge: "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/40", accent: "text-fuchsia-300" }
       ];
 
-      // Daftar tugas tambahan tanpa pilihan Bendahara
       const TUGAS_LIST = [
         { tugas: "Pengelola Dana BOS Sekolah", mode: "kas", icon: "🏛️", badge: "bg-blue-500/20 text-blue-300 border-blue-400/40" },
         { tugas: "Pengelola Kas Komite", mode: "kas", icon: "🏦", badge: "bg-cyan-500/20 text-cyan-300 border-cyan-400/40" },
@@ -150,6 +151,17 @@
       ];
 
       let memoryDB = null;
+      let toastTimer = null;
+
+      // Helper toast agar semua notifikasi aksi tampil rapi dan tidak menyebabkan error
+      function toast(msg, duration = 2600) {
+        const el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = String(msg || "");
+        el.classList.remove("hidden");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.classList.add("hidden"); }, duration);
+      }
 
       function getUpdateMeta() {
         try {
@@ -177,7 +189,6 @@
         return "Rp " + n.toLocaleString("id-ID");
       }
 
-      // Urutan wajib PPG: Kepala Sekolah -> Guru Kelas 1..6 -> Guru Mapel -> Staf/Tendik -> Admin
       function roleSortRank(user) {
         const role = String(user?.role || "");
         const kelas = String(user?.kelas || "");
@@ -538,6 +549,7 @@
 
       function printSignBlock() { return signBlockHtml(true); }
 
+      // Modal pratinjau cetak A4 Landscape yang bekerja optimal di Browser/Link dan WebView APK Android
       function openPrintableHtmlModal(printHtml) {
         const modal = document.getElementById("modalOverlay");
         if (!modal) return;
@@ -548,8 +560,8 @@
           <div class="w-full max-w-5xl glass rounded-2xl p-4 sm:p-5 space-y-3 max-h-[92vh] flex flex-col border border-cyan-400/40 shadow-2xl">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-sm sm:text-base font-black text-cyan-300">🖨️ Pratinjau Cetak A4 Landscape (HP / PC / APK)</h3>
-                <p class="text-[11px] text-slate-300">Gunakan <b>Cetak Langsung</b> atau <b>Simpan / Buka File Cetak (.html)</b> jika dialog cetak diblokir WebView APK.</p>
+                <h3 class="text-sm sm:text-base font-black text-cyan-300">🖨️ Pratinjau Cetak A4 Landscape (Link / HP / APK)</h3>
+                <p class="text-[11px] text-slate-300">Gunakan <b>Cetak Langsung</b>, atau klik <b>Simpan / Buka File Cetak (.html)</b> jika dialog cetak diblokir WebView APK.</p>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" id="btnModalDirectPrint" class="px-3.5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs touch-manipulation">🖨️ Cetak Langsung</button>
@@ -566,12 +578,21 @@
             if (fr && fr.contentWindow) {
               fr.contentWindow.focus();
               fr.contentWindow.print();
-            } else {
-              window.print();
+              return;
             }
-          } catch (e) {
-            try { window.print(); } catch (err) { toast("Dialog cetak diblokir WebView. Silakan klik Simpan / Buka File Cetak (.html)."); }
-          }
+          } catch (e) {}
+          try {
+            const win = window.open("", "_blank", "width=1100,height=780");
+            if (win) {
+              win.document.open();
+              win.document.write(printHtml);
+              win.document.close();
+              win.focus();
+              setTimeout(() => { try { win.print(); } catch (err) {} }, 350);
+              return;
+            }
+          } catch (e) {}
+          try { window.print(); } catch (err) { toast("Dialog cetak diblokir WebView. Silakan klik Simpan / Buka File Cetak (.html)."); }
         });
         document.getElementById("closePrintModal")?.addEventListener("click", () => {
           URL.revokeObjectURL(blobUrl);
@@ -580,6 +601,7 @@
         });
       }
 
+      // Fungsi cetak rapi A4 Landscape untuk link browser maupun APK WebView
       function triggerPrint() {
         saveDB();
         const main = document.getElementById("mainContent");
@@ -594,39 +616,80 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cetak Laporan - ${esc(db.schoolName)}</title>
   <style>
     @page { size: A4 landscape; margin: 12mm; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 12px; background: #ffffff; color: #000000; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.35; }
+    html, body {
+      margin: 0;
+      padding: 12px;
+      background: #ffffff !important;
+      color: #000000 !important;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 11.5pt;
+      line-height: 1.35;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
     .print-only { display: block !important; }
-    .print-header { display: flex !important; align-items: center; justify-content: space-between; border-bottom: 2px solid #000000; padding-bottom: 8px; margin-bottom: 12px; }
-    .print-header img { width: 62px; height: 62px; object-fit: contain; }
+    .print-header {
+      display: flex !important;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2.5px double #000000;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+    .print-header img { width: 64px; height: 64px; object-fit: contain; }
     .print-kop-img { width: 100%; max-height: 115px; object-fit: contain; display: block; }
-    h1, h2, h3, .print-label, th, thead th { font-family: "Times New Roman", Times, serif; font-size: 14pt; font-weight: 700; color: #000000; margin: 4px 0; }
-    p, td, span, div, li, label, b { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #000000; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
-    tr { page-break-inside: avoid; }
-    th, td { border: 1px solid #000000; padding: 6px 8px; text-align: left; background: #ffffff; }
-    tfoot td { font-weight: 700; background: #f1f5f9; }
+    h1, h2, h3, .print-label, th, thead th {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 13pt;
+      font-weight: 700;
+      color: #000000 !important;
+      margin: 4px 0;
+    }
+    p, td, span, div, li, label, b {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 11pt;
+      color: #000000 !important;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; page-break-inside: auto; }
+    tr { page-break-inside: avoid; page-break-after: auto; }
+    th, td { border: 1px solid #000000 !important; padding: 5px 7px; text-align: left; background: #ffffff !important; vertical-align: top; }
+    thead th { background: #f1f5f9 !important; text-align: left; }
+    tfoot td { font-weight: 700; background: #f1f5f9 !important; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
     .grid > div, .grid > button { border: 1px solid #000000; padding: 8px; text-align: left; background: #ffffff; }
+    input, select, textarea {
+      border: none !important;
+      background: transparent !important;
+      color: #000000 !important;
+      font-family: "Times New Roman", Times, serif !important;
+      font-size: 11pt !important;
+      padding: 0 !important;
+      width: auto !important;
+    }
     .sig-space { height: 72px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
     .sig-space img { max-height: 66px; max-width: 170px; object-fit: contain; }
-    .print-sign { display: flex !important; justify-content: space-between; margin-top: 20px; page-break-inside: avoid; }
+    .print-sign { display: flex !important; justify-content: space-between; margin-top: 22px; page-break-inside: avoid; }
     .print-sign > div { width: 42%; text-align: center; }
+    @media print {
+      body { padding: 0 !important; }
+    }
   </style>
 </head>
 <body>${clone.innerHTML}</body>
 </html>`;
 
-        const isWebView = /\bwv\b|Android.*Version\/\d+\.\d+/i.test(navigator.userAgent || "");
+        // Deteksi WebView APK Android atau perangkat mobile agar selalu muncul pratinjau cetak rapi
+        const isWebView = /\bwv\b|Android.*Version\/\d+\.\d+|; wv\)/i.test(navigator.userAgent || "");
         if (isWebView) {
           openPrintableHtmlModal(printHtml);
           return;
         }
 
-        let printed = false;
         try {
           let iframe = document.getElementById("printFrame");
           if (iframe) iframe.remove();
@@ -637,13 +700,18 @@
           const doc = iframe.contentWindow.document;
           doc.open(); doc.write(printHtml); doc.close();
           setTimeout(() => {
-            try { iframe.contentWindow.focus(); iframe.contentWindow.print(); printed = true; } catch (e) { printed = false; }
-            setTimeout(() => {
-              try { iframe.remove(); } catch (e) {}
-              if (!printed) openPrintableHtmlModal(printHtml);
-            }, 900);
-          }, 260);
-        } catch (e) { openPrintableHtmlModal(printHtml); }
+            try {
+              iframe.contentWindow.focus();
+              iframe.contentWindow.print();
+              setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 1200);
+            } catch (e) {
+              try { iframe.remove(); } catch (err) {}
+              openPrintableHtmlModal(printHtml);
+            }
+          }, 300);
+        } catch (e) {
+          openPrintableHtmlModal(printHtml);
+        }
       }
 
       function exportRowsToExcel(filename, sheetName, headers, rows) {
@@ -657,7 +725,7 @@
 
       function logoOriginalImg() {
         return `<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white flex items-center justify-center shadow p-1 shrink-0 overflow-hidden border border-cyan-300/40">
-          <img src="${esc(getApkLogoSrc())}" alt="Logo APK" class="w-full h-full object-contain" />
+          <img src="${esc(getApkLogoSrc())}" alt="Logo Tut Wuri Handayani" class="w-full h-full object-contain" />
         </div>`;
       }
 
@@ -1842,7 +1910,6 @@
               </div>
             </div>
 
-            <!-- Kartu Ringkasan Jumlah Semua Nominal Iuran PPG (Tampil di Layar & Cetak) -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div class="p-3.5 rounded-xl bg-slate-950/70 border border-cyan-500/40">
                 <p class="text-[11px] font-bold text-slate-400">Jumlah Nominal / Bulan (Semua Anggota)</p>

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="app-version" content="5.4.0" />
   <meta name="theme-color" content="#082f49" />
-  <link rel="icon" type="image/png" href="1000044093.png" />
-  <link rel="apple-touch-icon" href="1000044093.png" />
+  <link rel="icon" type="image/png" href="1000044178.png" />
+  <link rel="apple-touch-icon" href="1000044178.png" />
   <title>SIMKEU Sekolah Pro - Multi-Sekolah</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -116,7 +116,7 @@
       const UPDATE_META_KEY = "simkeu_update_meta_v5";
 
       const LOGO_TUT_WURI = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
-      const DEFAULT_APK_LOGO = "1000044093.png";
+      const DEFAULT_APK_LOGO = "1000044178.png";
       const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/";
       const DEFAULT_SCHOOL = "SD Negeri Kecipir 01";
       const DEFAULT_SCHOOLS = [
@@ -777,8 +777,8 @@
       }
 
       function logoOriginalImg() {
-        return `<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white flex items-center justify-center shadow p-1 shrink-0 overflow-hidden border border-cyan-300/40">
-          <img src="${esc(getApkLogoSrc())}" alt="Logo APK" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" class="w-full h-full object-contain" />
+        return `<div class="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center shrink-0">
+          <img src="${esc(getApkLogoSrc())}" alt="Logo APK" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" class="w-full h-full object-contain drop-shadow" />
         </div>`;
       }
 
@@ -2564,10 +2564,10 @@
 
             <div class="p-3.5 rounded-xl bg-slate-950/70 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
-                <img id="apkLogoPreviewImg" src="${esc(previewApkLogo)}" alt="Logo APK" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" class="w-14 h-14 rounded-xl bg-white p-1 object-contain border border-emerald-400/50 shrink-0" />
+                <img id="apkLogoPreviewImg" src="${esc(previewApkLogo)}" alt="Logo APK" onerror="this.onerror=null;this.src='${LOGO_TUT_WURI}'" class="w-14 h-14 object-contain shrink-0 drop-shadow" />
                 <div class="min-w-0">
                   <p class="text-xs font-extrabold text-emerald-300">📱 Logo APK / Ikon Aplikasi (Admin)</p>
-                  <p class="text-[11px] text-slate-300">Default: <code>1000044093.png</code>. Otomatis sinkron ke ikon tab browser, login &amp; header saat diupload.</p>
+                  <p class="text-[11px] text-slate-300">Default: <code>1000044178.png</code> (tanpa background). Otomatis sinkron ke ikon tab browser, login &amp; header saat diupload.</p>
                 </div>
               </div>
               <div class="no-print flex flex-wrap gap-1.5">
@@ -2693,7 +2693,7 @@
           applyApkIcons();
           saveDB();
           renderApp();
-          toast("Logo APK direset ke 1000044093.png.");
+          toast("Logo APK direset ke 1000044178.png.");
         });
         document.getElementById("inpLogoFile")?.addEventListener("change", (e) => {
           const file = e.target.files?.[0]; if (!file) return;

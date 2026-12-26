@@ -449,7 +449,7 @@
 
       function syncPPGWithAccounts(force = false) {
         const schoolUsers = db.users
-          .filter(u => !u.sekolah || u.sekolah === db.schoolName || u.role === "Admin")
+          .filter(u => u.role !== "Admin" && (!u.sekolah || u.sekolah === db.schoolName))
           .slice()
           .sort((a, b) => roleSortRank(a) - roleSortRank(b) || String(a.nama).localeCompare(String(b.nama)));
 
@@ -474,28 +474,35 @@
               : u.stafBagian
                 ? `${u.role} - ${u.stafBagian}`
                 : u.role;
+          const prevByYear = (prev && typeof prev.bulanByYear === "object" && prev.bulanByYear) ? prev.bulanByYear : {};
           synced.push({
             id: prev?.id || `ppg-u-${u.id || idx}`,
             userId: u.id,
             nama: u.nama,
+            nip: u.nip || prev?.nip || "-",
             jabatan,
             nominal: prev && Number.isFinite(Number(prev.nominal)) ? Number(prev.nominal) : defaultNom,
-            bulan: Array.isArray(prev?.bulan) && prev.bulan.length === 12 ? prev.bulan.slice(0, 12) : Array(12).fill(false)
+            bulan: Array.isArray(prev?.bulan) && prev.bulan.length === 12 ? prev.bulan.slice(0, 12) : Array(12).fill(false),
+            bulanByYear: prevByYear
           });
           seen.add(nKey);
         });
 
         if (!force) {
           (db.ppg || []).forEach(row => {
+            const jLow = String(row.jabatan || "").toLowerCase();
+            if (jLow.includes("admin")) return;
             const nKey = (row.nama || "").toLowerCase().trim();
             if (nKey && !seen.has(nKey)) {
               synced.push({
                 id: row.id || "ppg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
                 userId: row.userId || "",
                 nama: row.nama,
+                nip: row.nip || "-",
                 jabatan: row.jabatan || "Anggota",
                 nominal: Number.isFinite(Number(row.nominal)) ? Number(row.nominal) : defaultNom,
-                bulan: Array.isArray(row.bulan) && row.bulan.length === 12 ? row.bulan.slice(0, 12) : Array(12).fill(false)
+                bulan: Array.isArray(row.bulan) && row.bulan.length === 12 ? row.bulan.slice(0, 12) : Array(12).fill(false),
+                bulanByYear: (row.bulanByYear && typeof row.bulanByYear === "object") ? row.bulanByYear : {}
               });
             }
           });
@@ -505,12 +512,31 @@
         saveDB();
       }
 
-      function calcPPGTotals() {
+      function getPPGBulanForYear(member, year) {
+        const y = String(year || new Date().getFullYear());
+        if (member.bulanByYear && Array.isArray(member.bulanByYear[y]) && member.bulanByYear[y].length === 12) {
+          return member.bulanByYear[y];
+        }
+        return Array.isArray(member.bulan) && member.bulan.length === 12 ? member.bulan : Array(12).fill(false);
+      }
+
+      function setPPGBulanForYear(member, year, idx, val) {
+        const y = String(year || new Date().getFullYear());
+        if (!member.bulanByYear || typeof member.bulanByYear !== "object") member.bulanByYear = {};
+        if (!Array.isArray(member.bulanByYear[y]) || member.bulanByYear[y].length !== 12) {
+          member.bulanByYear[y] = getPPGBulanForYear(member, y).slice(0, 12);
+        }
+        member.bulanByYear[y][idx] = Boolean(val);
+        member.bulan = member.bulanByYear[y].slice(0, 12);
+      }
+
+      function calcPPGTotals(year) {
         const list = Array.isArray(db.ppg) ? db.ppg : [];
         const totalPerBulan = list.reduce((sum, m) => sum + Number(m.nominal || 0), 0);
         const totalTagihanSetahun = totalPerBulan * 12;
         const totalLunas = list.reduce((sum, m) => {
-          const paidMonths = Array.isArray(m.bulan) ? m.bulan.filter(Boolean).length : 0;
+          const bArr = getPPGBulanForYear(m, year);
+          const paidMonths = bArr.filter(Boolean).length;
           return sum + paidMonths * Number(m.nominal || 0);
         }, 0);
         const totalBelum = Math.max(0, totalTagihanSetahun - totalLunas);
@@ -2281,19 +2307,26 @@
 
       function renderPPG(main) {
         syncPPGWithAccounts(false);
-        const totals = calcPPGTotals();
+        const ppgYear = String(renderPPG._year || new Date().getFullYear());
+        const monthShort = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+        const totals = calcPPGTotals(ppgYear);
 
         main.innerHTML = `
-          ${printHeaderBlock("REKAP IURAN PPG (BULAN 1 – 12)")}
+          ${printHeaderBlock(`REKAP IURAN PPG TAHUN ${ppgYear} (JANUARI – DESEMBER)`)}
           <div class="glass neon-border rounded-2xl p-4 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 class="text-base font-black text-fuchsia-300">🧾 Iuran PPG (B1–B12)</h2>
-                <p class="text-xs text-slate-300">Urutan otomatis: Kepsek → Guru Kelas 1–6 → Guru Mapel → Staf/Tendik</p>
+                <h2 class="text-base font-black text-fuchsia-300">🧾 Iuran PPG (Januari – Desember ${esc(ppgYear)})</h2>
+                <p class="text-xs text-slate-300">Admin dikecualikan • Urutan otomatis: Kepsek → Guru Kelas 1–6 → Guru Mapel → Staf/Tendik</p>
               </div>
-              <div class="no-print flex flex-wrap gap-2">
-                <button type="button" id="btnSyncPPG" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-cyan-500/40 text-cyan-200 font-bold text-xs">🔄 Sinkron Akun</button>
-                <button type="button" id="btnExportPPG" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">📊 Excel</button>
+              <div class="no-print flex flex-wrap items-center gap-2">
+                <select id="ppgYearSel" class="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-cyan-500/40 text-xs font-bold text-white">
+                  ${["2025","2026","2027","2028","2029","2030"].map(y => `<option value="${y}" ${ppgYear === y ? "selected" : ""}>Tahun ${y}</option>`).join("")}
+                </select>
+                <button type="button" id="btnSyncPPG" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-cyan-500/40 text-cyan-200 font-bold text-xs">🔄 Sinkron</button>
+                <button type="button" id="btnSendPPGAdmin" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs">✉️ Kirim Adm</button>
+                <button type="button" id="btnScrollPPGRekap" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs">📊 Rekap</button>
+                <button type="button" id="btnExportPPG" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">📊 Excel</button>
                 <button type="button" id="btnPrintPPG" class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">🖨️ Cetak A4</button>
               </div>
             </div>
@@ -2320,36 +2353,47 @@
               <button type="button" id="btnApplyBulkPPG" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Terapkan ke Semua</button>
             </div>
 
-            <div class="overflow-x-auto">
+            <div id="ppgRekapSection" class="overflow-x-auto">
               <table class="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr class="border-b border-slate-700 text-cyan-200">
-                    <th class="p-2">No</th>
-                    <th class="p-2">Nama / Jabatan</th>
-                    <th class="p-2">Nominal (Edit)</th>
-                    ${Array.from({ length: 12 }, (_, i) => `<th class="p-2 text-center">B${i + 1}</th>`).join("")}
+                  <tr class="border-b border-slate-700 text-cyan-200 bg-slate-900/80">
+                    <th class="p-2 text-center">No</th>
+                    <th class="p-2 whitespace-nowrap">Nama / Jabatan</th>
+                    <th class="p-2 whitespace-nowrap">NIP</th>
+                    <th class="p-2 whitespace-nowrap no-print">Nominal (Edit)</th>
+                    ${monthShort.map(m => `<th class="p-2 text-center whitespace-nowrap">${m}</th>`).join("")}
+                    <th class="p-2 text-center whitespace-nowrap">Keterangan</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${db.ppg.length === 0 ? `<tr><td colspan="15" class="p-4 text-center text-slate-400">Belum ada data anggota PPG.</td></tr>` : db.ppg.map((m, idx) => `
+                  ${db.ppg.length === 0 ? `<tr><td colspan="17" class="p-4 text-center text-slate-400">Belum ada data anggota PPG (akun Admin tidak dimasukkan ke daftar bayar).</td></tr>` : db.ppg.map((m, idx) => {
+                    const bArr = getPPGBulanForYear(m, ppgYear);
+                    const paidCount = bArr.filter(Boolean).length;
+                    const nom = Number(m.nominal || 0);
+                    const paidTotal = paidCount * nom;
+                    const targetTotal = 12 * nom;
+                    const st = calcPaymentStatus(paidTotal, targetTotal);
+                    return `
                     <tr class="border-b border-slate-800/80">
-                      <td class="p-2">${idx + 1}</td>
-                      <td class="p-2">
+                      <td class="p-2 text-center">${idx + 1}</td>
+                      <td class="p-2 whitespace-nowrap">
                         <div class="font-bold">${esc(m.nama)}</div>
                         <div class="text-[10px] text-slate-400">${esc(m.jabatan || "")}</div>
                       </td>
-                      <td class="p-2">
-                        <input type="text" inputmode="numeric" data-idx="${idx}" value="${esc(rp(m.nominal || 0))}" class="ppg-nom-input w-32 px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-xs font-bold text-emerald-300" />
+                      <td class="p-2 whitespace-nowrap">${esc(m.nip || "-")}</td>
+                      <td class="p-2 no-print">
+                        <input type="text" inputmode="numeric" data-idx="${idx}" value="${esc(rp(nom))}" class="ppg-nom-input w-28 px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-xs font-bold text-emerald-300" />
                       </td>
-                      ${Array.from({ length: 12 }, (_, i) => `<td class="p-2 text-center"><button type="button" data-idx="${idx}" data-b="${i}" class="toggle-ppg px-1.5 py-0.5 rounded ${m.bulan?.[i] ? "bg-emerald-500 text-slate-950 font-black" : "bg-slate-800 text-slate-400"}">${m.bulan?.[i] ? "✓" : "-"}</button></td>`).join("")}
+                      ${bArr.map((isPaid, i) => `<td class="p-2 text-center"><button type="button" data-idx="${idx}" data-b="${i}" class="toggle-ppg px-2 py-0.5 rounded ${isPaid ? "bg-emerald-500 text-slate-950 font-black" : "bg-slate-800 text-slate-400"}">${isPaid ? "✓" : "-"}</button></td>`).join("")}
+                      <td class="p-2 text-center whitespace-nowrap font-bold ${st.cls}">${esc(st.label)}</td>
                     </tr>
-                  `).join("")}
+                  `;}).join("")}
                 </tbody>
                 <tfoot>
                   <tr class="border-t-2 border-cyan-400/60 bg-slate-950/80 font-black text-cyan-200">
-                    <td colspan="2" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
-                    <td id="ppgFootNominal" class="p-2.5 text-emerald-300">${rp(totals.totalPerBulan)}</td>
-                    <td colspan="12" class="p-2.5 text-xs">
+                    <td colspan="3" class="p-2.5 text-right uppercase">JUMLAH TOTAL</td>
+                    <td id="ppgFootNominal" class="p-2.5 text-emerald-300 no-print">${rp(totals.totalPerBulan)}</td>
+                    <td colspan="13" class="p-2.5 text-xs">
                       Lunas: <span id="ppgFootLunas" class="text-emerald-300">${rp(totals.totalLunas)}</span>
                       &nbsp;|&nbsp;
                       Belum Lunas: <span id="ppgFootBelum" class="text-rose-300">${rp(totals.totalBelum)}</span>
@@ -2364,7 +2408,7 @@
         `;
 
         const updatePPGTotalDOM = () => {
-          const t = calcPPGTotals();
+          const t = calcPPGTotals(ppgYear);
           const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
           setTxt("ppgSumPerBulan", rp(t.totalPerBulan));
           setTxt("ppgSumSetahun", rp(t.totalTagihanSetahun));
@@ -2375,13 +2419,31 @@
           setTxt("ppgFootBelum", rp(t.totalBelum));
         };
 
+        document.getElementById("ppgYearSel")?.addEventListener("change", (e) => {
+          renderPPG._year = e.target.value;
+          renderPPG(main);
+        });
+        document.getElementById("btnScrollPPGRekap")?.addEventListener("click", () => {
+          document.getElementById("ppgRekapSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        document.getElementById("btnSendPPGAdmin")?.addEventListener("click", () => {
+          pushNotif("info", `Rekap Iuran PPG ${ppgYear}`, `${currentUser.nama} mengirim rekap Iuran PPG Tahun ${ppgYear}.`);
+          toast(`Rekap Iuran PPG Tahun ${ppgYear} dikirim ke Admin.`);
+        });
         document.getElementById("btnPrintPPG")?.addEventListener("click", triggerPrint);
-        document.getElementById("btnSyncPPG")?.addEventListener("click", () => { syncPPGWithAccounts(false); renderPPG(main); toast("Daftar PPG disinkronkan dengan akun terdaftar."); });
+        document.getElementById("btnSyncPPG")?.addEventListener("click", () => { syncPPGWithAccounts(false); renderPPG(main); toast("Daftar PPG disinkronkan dengan akun terdaftar (tanpa Admin)."); });
         document.getElementById("btnExportPPG")?.addEventListener("click", () => {
-          const t = calcPPGTotals();
-          const dataRows = db.ppg.map((m, i) => [i+1, m.nama, m.jabatan || "", Number(m.nominal || 0), ...Array.from({ length: 12 }, (_, b) => m.bulan?.[b] ? "Lunas" : "-")]);
-          dataRows.push(["", "JUMLAH TOTAL / BULAN", "", t.totalPerBulan, `Lunas: ${rp(t.totalLunas)}`, `Belum: ${rp(t.totalBelum)}`]);
-          exportRowsToExcel("Iuran_PPG.xlsx", "PPG", ["No","Nama","Jabatan","Nominal", ...Array.from({ length: 12 }, (_, i) => `B${i+1}`)], dataRows);
+          const t = calcPPGTotals(ppgYear);
+          const headers = ["No","Nama","NIP","Jabatan","Nominal/Bulan", ...monthShort, "Keterangan"];
+          const dataRows = db.ppg.map((m, i) => {
+            const bArr = getPPGBulanForYear(m, ppgYear);
+            const paidCount = bArr.filter(Boolean).length;
+            const nom = Number(m.nominal || 0);
+            const st = calcPaymentStatus(paidCount * nom, 12 * nom);
+            return [i+1, m.nama, m.nip || "-", m.jabatan || "", nom, ...bArr.map(p => p ? "Lunas" : "-"), st.label];
+          });
+          dataRows.push(["", "JUMLAH TOTAL", "", "", t.totalPerBulan, `Lunas: ${rp(t.totalLunas)}`, `Belum: ${rp(t.totalBelum)}`]);
+          exportRowsToExcel(`Iuran_PPG_${ppgYear}.xlsx`, `PPG_${ppgYear}`, headers, dataRows);
         });
 
         const bulkInp = document.getElementById("ppgBulkNominal");
@@ -2409,7 +2471,8 @@
 
         document.querySelectorAll(".toggle-ppg").forEach(btn => btn.addEventListener("click", () => {
           const idx = Number(btn.getAttribute("data-idx")); const b = Number(btn.getAttribute("data-b"));
-          db.ppg[idx].bulan[b] = !db.ppg[idx].bulan[b];
+          const bArr = getPPGBulanForYear(db.ppg[idx], ppgYear);
+          setPPGBulanForYear(db.ppg[idx], ppgYear, b, !bArr[b]);
           saveDB(); renderPPG(main);
         }));
       }

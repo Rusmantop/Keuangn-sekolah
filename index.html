@@ -74,6 +74,32 @@
       color: #991b1b !important;
       text-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
     }
+    /* Styling Form Mengambang Tengah (Dark & Light Mode) */
+    #floatingModalCard {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 2px solid #22d3ee;
+    }
+    #floatingModalCard .floating-title { color: #67e8f9; }
+    #floatingModalCard #floatingModalField {
+      background: #020617;
+      color: #f8fafc;
+      border: 2px solid #22d3ee;
+    }
+    body.light-mode #floatingModalCard {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border: 2px solid #0284c7 !important;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25) !important;
+    }
+    body.light-mode #floatingModalCard .floating-title {
+      color: #0369a1 !important;
+    }
+    body.light-mode #floatingModalCard #floatingModalField {
+      background: #f8fafc !important;
+      color: #0f172a !important;
+      border: 2px solid #0284c7 !important;
+    }
     @page { size: A4 landscape; margin: 12mm; }
     @media print {
       html, body, body.light-mode {
@@ -1316,13 +1342,109 @@
         document.getElementById("closeNotif")?.addEventListener("click", () => { modal.classList.add("hidden"); renderApp(); });
       }
 
+      // Form Mengambang di Tengah Layar untuk semua pengisian (HP / PC / Layar Interaktif)
+      let activeFloatingInput = null;
+      function openFloatingInputModal(inputEl) {
+        if (!inputEl) return;
+        const modal = document.getElementById("modalOverlay");
+        if (!modal) return;
+        activeFloatingInput = inputEl;
+        const labelText = inputEl.getAttribute("placeholder") || inputEl.getAttribute("aria-label") || inputEl.getAttribute("id") || "Isi Data";
+        const isTextarea = inputEl.tagName === "TEXTAREA";
+        const inputType = isTextarea ? "text" : (inputEl.getAttribute("type") || "text");
+        const inputMode = inputEl.getAttribute("inputmode") || (inputType === "number" ? "numeric" : "text");
+        const currentVal = inputEl.value || "";
+
+        modal.classList.remove("hidden");
+        modal.innerHTML = `
+          <div id="floatingModalCard" class="w-[95vw] sm:w-[85vw] max-w-lg lg:max-w-2xl rounded-3xl p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="floating-title text-sm sm:text-base lg:text-lg font-black truncate">✏️ ${esc(labelText)}</h3>
+              <button type="button" id="btnFloatClose" class="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-bold text-white touch-manipulation">✕ Tutup</button>
+            </div>
+            <div>
+              ${isTextarea
+                ? `<textarea id="floatingModalField" rows="4" placeholder="${esc(labelText)}" class="w-full px-4 py-3 sm:py-4 rounded-2xl text-sm sm:text-base lg:text-lg font-semibold outline-none">${esc(currentVal)}</textarea>`
+                : `<input id="floatingModalField" type="${esc(inputType)}" inputmode="${esc(inputMode)}" value="${esc(currentVal)}" placeholder="${esc(labelText)}" class="w-full px-4 py-3.5 sm:py-4 lg:py-5 rounded-2xl text-base sm:text-lg lg:text-2xl font-bold outline-none" />`
+              }
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-1">
+              <button type="button" id="btnFloatSave" class="col-span-2 sm:col-span-1 py-3 sm:py-3.5 lg:py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base touch-manipulation">💾 Simpan</button>
+              <button type="button" id="btnFloatClear" class="py-3 sm:py-3.5 lg:py-4 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-black text-sm sm:text-base touch-manipulation">🗑️ Hapus</button>
+              <button type="button" id="btnFloatCancel" class="py-3 sm:py-3.5 lg:py-4 rounded-2xl bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white font-bold text-sm sm:text-base touch-manipulation">Batal</button>
+            </div>
+          </div>
+        `;
+
+        const field = document.getElementById("floatingModalField");
+        if (field) {
+          setTimeout(() => {
+            field.focus();
+            try {
+              const len = field.value.length;
+              if (field.setSelectionRange && field.type !== "number" && field.type !== "date" && field.type !== "month") {
+                field.setSelectionRange(len, len);
+              }
+            } catch (e) {}
+          }, 40);
+        }
+
+        const closeModal = () => {
+          modal.classList.add("hidden");
+          modal.innerHTML = "";
+          activeFloatingInput = null;
+        };
+
+        document.getElementById("btnFloatSave")?.addEventListener("click", () => {
+          if (activeFloatingInput && field) {
+            activeFloatingInput.value = field.value;
+            activeFloatingInput.dispatchEvent(new Event("input", { bubbles: true }));
+            activeFloatingInput.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          closeModal();
+          toast("Isian disimpan.");
+        });
+
+        document.getElementById("btnFloatClear")?.addEventListener("click", () => {
+          if (field) field.value = "";
+          if (activeFloatingInput) {
+            activeFloatingInput.value = "";
+            activeFloatingInput.dispatchEvent(new Event("input", { bubbles: true }));
+            activeFloatingInput.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          if (field) field.focus();
+        });
+
+        document.getElementById("btnFloatCancel")?.addEventListener("click", closeModal);
+        document.getElementById("btnFloatClose")?.addEventListener("click", closeModal);
+        field?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" && !isTextarea) {
+            ev.preventDefault();
+            document.getElementById("btnFloatSave")?.click();
+          } else if (ev.key === "Escape") {
+            closeModal();
+          }
+        });
+      }
+
+      document.addEventListener("click", (e) => {
+        const el = e.target;
+        if (!el || el.closest("#modalOverlay")) return;
+        const isEditable =
+          (el.tagName === "INPUT" && !["checkbox","radio","file","button","submit","hidden","color","range","date","month"].includes((el.getAttribute("type") || "text").toLowerCase())) ||
+          el.tagName === "TEXTAREA";
+        if (!isEditable || el.disabled || el.readOnly) return;
+        if (!el.closest("#mainContent") && !el.closest("#authScreen")) return;
+        openFloatingInputModal(el);
+      }, true);
+
       function renderPage() {
         const main = document.getElementById("mainContent");
         if (!main) return;
         if (currentPage === "dashboard") return renderDashboard(main);
         if (currentPage === "siswa") return renderSiswa(main);
         if (currentPage === "barang") return renderBarang(main);
-        if (["buku", "tabungan", "atribut", "olahraga", "batik"].includes(currentPage)) return renderPos(main, currentPage);
+        if (["buku","tabungan","atribut","olahraga","batik"].includes(currentPage)) return renderPos(main, currentPage);
         if (currentPage === "komite") return renderKas(main, "komite", "Bendahara Komite");
         if (currentPage === "bos") return renderKas(main, "bos", "Dana BOS Sekolah");
         if (currentPage === "sosial") return renderKas(main, "sosial", "Dana Sosial");
@@ -1338,33 +1460,36 @@
       }
 
       function renderProfil(main) {
-        const sigSrc = draftUserSig || currentUser.signature || "";
+        const previewSig = draftUserSig === "CLEAR" ? "" : (draftUserSig || currentUser.signature || "");
         main.innerHTML = `
-          <div class="glass neon-border rounded-2xl p-4 sm:p-5 space-y-4 max-w-2xl">
-            <div class="space-y-1">
-              <h2 class="text-lg font-black text-cyan-300">✍️ Profil &amp; Upload Tanda Tangan Akun</h2>
-              <p class="text-xs text-slate-300">Upload tanda tangan Anda (Guru / Staf / Kepala Sekolah / Admin) agar otomatis tampil pada spasi tanda tangan cetakan.</p>
-            </div>
-            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-700/60 text-xs space-y-1">
-              <p><b>Nama:</b> ${esc(currentUser.nama)}</p>
-              <p><b>Role:</b> ${esc(currentUser.role)}${currentUser.mapel ? ` - ${esc(currentUser.mapel)}` : currentUser.stafBagian ? ` - ${esc(currentUser.stafBagian)}` : ""}</p>
-              <p><b>Sekolah:</b> ${esc(currentUser.sekolah || db.schoolName)}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-950/70 border border-cyan-500/30 space-y-3">
-              <p class="text-xs font-extrabold text-cyan-300">Tanda Tangan Digital Akun</p>
-              <div class="sig-space bg-white rounded-xl border border-slate-600 p-2">
-                ${sigSrc ? `<img id="userSigPreview" src="${esc(sigSrc)}" alt="TTD Akun" />` : `<span id="userSigPlaceholder" class="text-slate-500 text-xs">Belum ada tanda tangan diupload</span>`}
+          ${printHeaderBlock("PROFIL & TANDA TANGAN AKUN")}
+          <div class="glass neon-border rounded-2xl p-4 sm:p-5 space-y-4 max-w-xl">
+            <h2 class="text-lg font-black text-cyan-300">✍️ Profil &amp; Tanda Tangan Akun</h2>
+            <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-700/60">
+              ${currentUser.selfie ? `<img src="${esc(currentUser.selfie)}" class="w-14 h-14 rounded-full object-cover border-2 border-cyan-400" />` : `<div class="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center text-xl">👤</div>`}
+              <div class="min-w-0">
+                <p class="text-sm font-black text-white truncate">${esc(currentUser.nama)}</p>
+                <p class="text-xs text-cyan-300 font-bold">${esc(currentUser.role)}</p>
+                <p class="text-xs text-slate-400">NIP. ${esc(currentUser.nip || "-")} • ${esc(currentUser.email)}</p>
               </div>
-              <div class="flex flex-wrap gap-2">
-                <label class="px-3.5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
-                  📤 Upload TTD Akun <input id="inpUserSig" type="file" accept="image/*" class="hidden" />
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-950/70 border border-cyan-500/30 space-y-2.5">
+              <p class="text-xs font-extrabold text-cyan-300">Upload Tanda Tangan Petugas (Otomatis Hapus Background)</p>
+              <div class="sig-space bg-white rounded-xl border border-slate-600 p-2">
+                ${previewSig ? `<img src="${esc(previewSig)}" alt="TTD Akun" />` : `<span class="text-slate-500 text-xs">Belum ada tanda tangan diupload</span>`}
+              </div>
+              <div class="no-print flex flex-wrap gap-2">
+                <label class="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
+                  📤 Upload TTD <input id="inpUserSig" type="file" accept="image/*" class="hidden" />
                 </label>
-                <button type="button" id="btnClearUserSig" class="px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-rose-300 font-bold text-xs">Hapus TTD</button>
-                <button type="button" id="btnSaveUserSig" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Simpan TTD Akun</button>
+                <button type="button" id="btnClearUserSig" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-rose-300 font-bold text-xs">Hapus</button>
+                <button type="button" id="btnSaveUserSig" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Simpan TTD</button>
               </div>
             </div>
           </div>
+          ${printSignBlock()}
         `;
+
         document.getElementById("inpUserSig")?.addEventListener("change", (e) => {
           const file = e.target.files?.[0];
           if (!file) return;
@@ -1373,7 +1498,7 @@
             removeSignatureBackground(String(ev.target.result || ""), (cleanUrl) => {
               draftUserSig = cleanUrl;
               renderProfil(main);
-              toast("TTD diproses tanpa background. Klik Simpan TTD Akun.");
+              toast("Tanda tangan diproses tanpa background.");
             });
           };
           reader.readAsDataURL(file);

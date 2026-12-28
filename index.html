@@ -1188,34 +1188,80 @@
       function menuCategories() {
         const isAdmin = currentUser?.role === "Admin";
         const isKepsek = currentUser?.role === "Kepala Sekolah";
+        const isGuruKelas = currentUser?.role === "Guru Kelas";
+        const isGuruMapel = currentUser?.role === "Guru Mapel";
         const hasAdminLikeView = isAdmin || isKepsek;
+        const userTugas = Array.isArray(currentUser?.tugas) ? currentUser.tugas : [];
+        const hasTugas = (kw) => userTugas.some(t => String(t || "").toLowerCase().includes(kw));
+
+        // Admin & Kepala Sekolah: menu FULL
+        if (hasAdminLikeView) {
+          return [
+            { key: "utama", title: "Utama", items: [
+              { id: "dashboard", label: "Dashboard", icon: "📊" },
+              { id: "siswa", label: "Data Siswa", icon: "👨‍🎓" },
+              { id: "barang", label: "Harga Barang & Laba", icon: "🏷️" }
+            ]},
+            { key: "siswa", title: "Keuangan Siswa", items: [
+              { id: "buku", label: "Buku Sekolah", icon: "📚" },
+              { id: "tabungan", label: "Tabungan Siswa", icon: "💰" },
+              { id: "atribut", label: "Atribut Sekolah", icon: "🎒" },
+              { id: "olahraga", label: "Baju Olahraga", icon: "👕" },
+              { id: "batik", label: "Baju Batik", icon: "👔" }
+            ]},
+            { key: "kas", title: "Kas & Rekap", items: [
+              { id: "komite", label: "Bendahara Komite", icon: "🏦" },
+              { id: "bos", label: "Dana BOS Sekolah", icon: "🏛️" },
+              { id: "sosial", label: "Dana Sosial", icon: "🤝" },
+              { id: "insidental", label: "Kas Insidental", icon: "📝" },
+              { id: "operator", label: "Operator Satpendik", icon: "💻" },
+              { id: "ppg", label: "Iuran PPG (Jan–Des)", icon: "🧾" },
+              { id: "rekap", label: "Rekap & Arsip Bulanan", icon: "🗂️" }
+            ]},
+            { key: "sistem", title: "Sistem", items: [
+              { id: "profil", label: "Profil & TTD Akun", icon: "✍️" },
+              { id: "verifikasi", label: "Verifikasi Akun", icon: "✅" },
+              ...(isAdmin ? [{ id: "pengaturan", label: "Pengaturan Sekolah", icon: "⚙️" }] : []),
+              { id: "pembaharuan", label: "Pembaharuan (Vercel)", icon: "🔄" }
+            ]}
+          ];
+        }
+
+        // Akun selain Admin & Kepsek: disesuaikan dengan peran & tugas pendaftaran
+        const utamaItems = [
+          { id: "dashboard", label: "Dashboard", icon: "📊" },
+          ...(isGuruKelas || isGuruMapel || currentUser?.role === "Staf / Tendik" ? [{ id: "siswa", label: "Data Siswa", icon: "👨‍🎓" }] : []),
+          ...(hasTugas("inventaris") || hasTugas("barang") || hasTugas("koperasi") ? [{ id: "barang", label: "Harga Barang & Laba", icon: "🏷️" }] : [])
+        ];
+
+        const siswaItems = [
+          ...(isGuruKelas || isGuruMapel || hasTugas("buku") ? [{ id: "buku", label: "Buku Sekolah", icon: "📚" }] : []),
+          ...(isGuruKelas || hasTugas("tabungan") ? [{ id: "tabungan", label: "Tabungan Siswa", icon: "💰" }] : []),
+          ...(hasTugas("atribut") ? [{ id: "atribut", label: "Atribut Sekolah", icon: "🎒" }] : []),
+          ...(hasTugas("olahraga") ? [{ id: "olahraga", label: "Baju Olahraga", icon: "👕" }] : []),
+          ...(hasTugas("batik") ? [{ id: "batik", label: "Baju Batik", icon: "👔" }] : [])
+        ];
+
+        const kasItems = [
+          ...(hasTugas("komite") ? [{ id: "komite", label: "Bendahara Komite", icon: "🏦" }] : []),
+          ...(hasTugas("bos") ? [{ id: "bos", label: "Dana BOS Sekolah", icon: "🏛️" }] : []),
+          ...(hasTugas("sosial") ? [{ id: "sosial", label: "Dana Sosial", icon: "🤝" }] : []),
+          ...(hasTugas("insidental") || hasTugas("kas kelas") ? [{ id: "insidental", label: "Kas Insidental", icon: "📝" }] : []),
+          ...(hasTugas("operator") ? [{ id: "operator", label: "Operator Satpendik", icon: "💻" }] : []),
+          ...(hasTugas("ppg") ? [{ id: "ppg", label: "Iuran PPG (Jan–Des)", icon: "🧾" }] : []),
+          { id: "rekap", label: "Rekap & Arsip Bulanan", icon: "🗂️" }
+        ];
+
+        const sistemItems = [
+          { id: "profil", label: "Profil & TTD Akun", icon: "✍️" },
+          { id: "pembaharuan", label: "Pembaharuan (Vercel)", icon: "🔄" }
+        ];
+
         return [
-          { key: "utama", title: "Utama", items: [
-            { id: "dashboard", label: "Dashboard", icon: "📊" },
-            { id: "siswa", label: "Data Siswa", icon: "👨‍🎓" },
-            { id: "barang", label: "Harga Barang & Laba", icon: "🏷️" }
-          ]},
-          { key: "siswa", title: "Keuangan Siswa", items: [
-            { id: "buku", label: "Buku Sekolah", icon: "📚" },
-            { id: "tabungan", label: "Tabungan Siswa", icon: "💰" },
-            { id: "atribut", label: "Atribut Sekolah", icon: "🎒" },
-            { id: "olahraga", label: "Baju Olahraga", icon: "👕" },
-            { id: "batik", label: "Baju Batik", icon: "👔" }
-          ]},
-          { key: "kas", title: "Kas & Rekap", items: [
-            { id: "komite", label: "Bendahara Komite", icon: "🏦" },
-            { id: "bos", label: "Dana BOS Sekolah", icon: "🏛️" },
-            { id: "sosial", label: "Dana Sosial", icon: "🤝" },
-            { id: "insidental", label: "Kas Insidental", icon: "📝" },
-            { id: "operator", label: "Operator Satpendik", icon: "💻" },
-            { id: "ppg", label: "Iuran PPG (Jan–Des)", icon: "🧾" },
-            { id: "rekap", label: "Rekap & Arsip Bulanan", icon: "🗂️" }
-          ]},
-          { key: "sistem", title: "Sistem", items: [
-            { id: "profil", label: "Profil & TTD Akun", icon: "✍️" },
-            ...(hasAdminLikeView ? [{ id: "verifikasi", label: "Verifikasi Akun", icon: "✅" }, ...(isAdmin ? [{ id: "pengaturan", label: "Pengaturan Sekolah", icon: "⚙️" }] : [])] : []),
-            { id: "pembaharuan", label: "Pembaharuan (Vercel)", icon: "🔄" }
-          ]}
+          { key: "utama", title: "Utama", items: utamaItems },
+          ...(siswaItems.length ? [{ key: "siswa", title: "Keuangan Siswa", items: siswaItems }] : []),
+          ...(kasItems.length ? [{ key: "kas", title: "Kas & Rekap", items: kasItems }] : []),
+          { key: "sistem", title: "Sistem", items: sistemItems }
         ];
       }
 

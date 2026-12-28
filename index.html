@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="app-version" content="5.4.0" />
   <meta name="theme-color" content="#082f49" />
-  <link rel="icon" type="image/png" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
-  <link rel="apple-touch-icon" href="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" />
+  <link rel="icon" type="image/png" href="1000044178.png" />
+  <link rel="apple-touch-icon" href="1000044178.png" />
   <title>SIMKEU Sekolah Pro - Multi-Sekolah</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -57,7 +57,12 @@
     .sidebar-collapsed .sidebar-title,
     .sidebar-collapsed .cat-arrow { display: none !important; }
     .sidebar-collapsed .nav-btn { justify-content: center; padding-left: 0.5rem; padding-right: 0.5rem; }
-    .print-only { display: none; }
+
+    /* Sembunyikan seluruh elemen cetak & blok TTD di tampilan layar */
+    .print-only,
+    .print-sign,
+    .screen-sign-block { display: none !important; }
+
     .sig-space { height: 76px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
     .sig-space img { max-height: 70px; max-width: 190px; object-fit: contain; }
     .glow-alert-dark {
@@ -174,7 +179,7 @@
       const UPDATE_META_KEY = "simkeu_update_meta_v5";
 
       const LOGO_TUT_WURI = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_the_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
-      const DEFAULT_APK_LOGO = LOGO_TUT_WURI;
+      const DEFAULT_APK_LOGO = "1000044178.png";
       const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/";
       const DEFAULT_SCHOOL = "SD Negeri Kecipir 01";
       const DEFAULT_SCHOOLS = [
@@ -693,8 +698,9 @@
         renderApp();
       }
 
-      // ===== BLOK TANDA TANGAN (Petugas Keuangan KIRI, Kepala Sekolah KANAN) =====
+      // ===== BLOK TANDA TANGAN (HANYA MUNCUL SAAT CETAK: Petugas KIRI, Kepsek KANAN) =====
       function signBlockHtml(isPrint = false) {
+        if (!isPrint) return "";
         const petugasNama = (currentUser && currentUser.nama) || "Petugas Keuangan";
         const petugasNip = (currentUser && currentUser.nip) || "-";
         const petugasSig = (currentUser && currentUser.signature) || "";
@@ -703,49 +709,25 @@
         const kepsekSig = (db && db.kepsekSignature) || "";
         const tglCetak = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
-        if (isPrint) {
-          return `
-            <div class="print-only print-sign" style="display:flex;justify-content:space-between;margin-top:24px;page-break-inside:avoid;">
-              <div style="width:42%;text-align:center;">
-                <div>&nbsp;</div>
-                <div>Petugas Keuangan,</div>
-                <div class="sig-space" style="height:76px;display:flex;align-items:center;justify-content:center;margin:4px 0;">
-                  ${petugasSig ? `<img src="${esc(petugasSig)}" alt="TTD Petugas" style="max-height:70px;max-width:190px;object-fit:contain;" />` : ""}
-                </div>
-                <div style="font-weight:700;text-decoration:underline;">${esc(petugasNama)}</div>
-                <div>NIP. ${esc(petugasNip)}</div>
-              </div>
-              <div style="width:42%;text-align:center;">
-                <div>${esc(tglCetak)}</div>
-                <div>Mengetahui, Kepala Sekolah</div>
-                <div class="sig-space" style="height:76px;display:flex;align-items:center;justify-content:center;margin:4px 0;">
-                  ${kepsekSig ? `<img src="${esc(kepsekSig)}" alt="TTD Kepsek" style="max-height:70px;max-width:190px;object-fit:contain;" />` : ""}
-                </div>
-                <div style="font-weight:700;text-decoration:underline;">${esc(kepsekNama)}</div>
-                <div>NIP. ${esc(kepsekNip)}</div>
-              </div>
-            </div>
-          `;
-        }
         return `
-          <div class="screen-sign-block no-print grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 mt-4 border-t border-slate-700/60 text-xs text-center">
-            <div class="space-y-1">
-              <p class="text-slate-400">&nbsp;</p>
-              <p class="font-bold text-slate-200">Petugas Keuangan,</p>
-              <div class="sig-space bg-slate-900/40 rounded-xl border border-slate-700/50 p-1">
-                ${petugasSig ? `<img src="${esc(petugasSig)}" alt="TTD Petugas" />` : `<span class="text-[11px] text-slate-500 italic">(Belum ada TTD)</span>`}
+          <div class="print-only print-sign">
+            <div style="width:42%;text-align:center;">
+              <div>&nbsp;</div>
+              <div>Petugas Keuangan,</div>
+              <div class="sig-space" style="height:76px;display:flex;align-items:center;justify-content:center;margin:4px 0;">
+                ${petugasSig ? `<img src="${esc(petugasSig)}" alt="TTD Petugas" style="max-height:70px;max-width:190px;object-fit:contain;" />` : ""}
               </div>
-              <p class="font-black text-cyan-300 underline">${esc(petugasNama)}</p>
-              <p class="text-slate-400">NIP. ${esc(petugasNip)}</p>
+              <div style="font-weight:700;text-decoration:underline;">${esc(petugasNama)}</div>
+              <div>NIP. ${esc(petugasNip)}</div>
             </div>
-            <div class="space-y-1">
-              <p class="text-slate-400">${esc(tglCetak)}</p>
-              <p class="font-bold text-slate-200">Mengetahui, Kepala Sekolah</p>
-              <div class="sig-space bg-slate-900/40 rounded-xl border border-slate-700/50 p-1">
-                ${kepsekSig ? `<img src="${esc(kepsekSig)}" alt="TTD Kepsek" />` : `<span class="text-[11px] text-slate-500 italic">(Belum ada TTD)</span>`}
+            <div style="width:42%;text-align:center;">
+              <div>${esc(tglCetak)}</div>
+              <div>Mengetahui, Kepala Sekolah</div>
+              <div class="sig-space" style="height:76px;display:flex;align-items:center;justify-content:center;margin:4px 0;">
+                ${kepsekSig ? `<img src="${esc(kepsekSig)}" alt="TTD Kepsek" style="max-height:70px;max-width:190px;object-fit:contain;" />` : ""}
               </div>
-              <p class="font-black text-cyan-300 underline">${esc(kepsekNama)}</p>
-              <p class="text-slate-400">NIP. ${esc(kepsekNip)}</p>
+              <div style="font-weight:700;text-decoration:underline;">${esc(kepsekNama)}</div>
+              <div>NIP. ${esc(kepsekNip)}</div>
             </div>
           </div>
         `;
@@ -857,7 +839,6 @@
     .print-header { display: flex !important; align-items: center; justify-content: space-between; border-bottom: 3px double #000000; padding-bottom: 8px; margin-bottom: 10px; }
     .print-header img { width: 64px; height: 64px; object-fit: contain; }
     .print-kop-img { width: 100%; max-height: 115px; object-fit: contain; display: block; }
-    .print-doc-title { text-align: center; margin: 14px 0 14px 0; }
     .print-doc-title { text-align: center; margin: 14px 0 10px 0; }
     .print-doc-title .print-label { font-size: 14pt; font-weight: 700; text-transform: uppercase; text-align: center; margin-bottom: 0; }
     h1, h2, h3, .print-label, th, thead th { font-family: "Times New Roman", Times, serif; font-size: 13pt; font-weight: 700; color: #000000; margin: 4px 0; }

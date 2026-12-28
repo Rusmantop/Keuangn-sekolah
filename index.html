@@ -1731,35 +1731,68 @@
                 </tbody>
               </table>
             </div>
+            ${signBlockHtml(false)}
           </div>
           ${printSignBlock()}
         `;
+
         document.getElementById("btnPrintItem")?.addEventListener("click", triggerPrint);
         document.getElementById("btnExportItem")?.addEventListener("click", () => {
-          exportRowsToExcel("Harga_Barang_Laba.xlsx", "Barang", ["No","Nama","Harga Beli","Harga Jual","Terjual","Selisih"], db.items.map((it, i) => [i+1, it.nama, it.hargaBeli, it.hargaJual, it.terjual, (Number(it.hargaJual||0)-Number(it.hargaBeli||0))*Number(it.terjual||0)]));
+          const rows = db.items.map((it, i) => {
+            const diff = (Number(it.hargaJual || 0) - Number(it.hargaBeli || 0)) * Number(it.terjual || 0);
+            return [i + 1, it.nama, it.hargaBeli, it.hargaJual, it.terjual, diff];
+          });
+          exportRowsToExcel("Harga_Barang_Laba.xlsx", "Barang", ["No", "Nama Barang", "Harga Beli", "Harga Jual", "Terjual", "Laba / Kekurangan"], rows);
         });
         document.getElementById("formAddItem")?.addEventListener("submit", (e) => {
           e.preventDefault();
-          db.items.push({
+          db.items.unshift({
             id: "it-" + Date.now(),
             nama: document.getElementById("itNama").value.trim(),
             hargaBeli: Number(document.getElementById("itBeli").value || 0),
             hargaJual: Number(document.getElementById("itJual").value || 0),
             terjual: Number(document.getElementById("itTerjual").value || 0)
           });
-          saveDB(); renderBarang(main); toast("Barang ditambahkan.");
+          saveDB();
+          renderBarang(main);
+          toast("Data barang berhasil disimpan.");
         });
         document.querySelectorAll(".del-item").forEach(btn => btn.addEventListener("click", () => {
           db.items = db.items.filter(it => it.id !== btn.getAttribute("data-del"));
-          saveDB(); renderBarang(main);
+          saveDB();
+          renderBarang(main);
         }));
       }
 
+      function getRoleKelasFilter() {
+        if (currentUser?.role === "Guru Kelas" && currentUser.kelas && currentUser.kelas !== "Semua" && currentUser.kelas !== "-") {
+          return {
+            isLocked: true,
+            kelas: currentUser.kelas,
+            rombel: (currentUser.rombel && currentUser.rombel !== "Semua" && currentUser.rombel !== "-") ? currentUser.rombel : ""
+          };
+        }
+        return { isLocked: false, kelas: "", rombel: "" };
+      }
+
+      function getAllowedKelasRombelOptions() {
+        const rk = getRoleKelasFilter();
+        if (rk.isLocked) {
+          if (rk.rombel) {
+            const rLetter = rk.rombel.replace("Rombel ", "").trim();
+            return [`${rk.kelas} ${rLetter}`];
+          }
+          return ["A", "B", "C"].map(r => `${rk.kelas} ${r}`);
+        }
+        return ["Kelas 1 A","Kelas 1 B","Kelas 2 A","Kelas 3 A","Kelas 4 A","Kelas 5 A","Kelas 6 A"];
+      }
+
       function renderSiswa(main) {
-        const kelasList = ["Semua Kelas", "Kelas 1", "Kelas 2", "Kelas 3", "Kelas 4", "Kelas 5", "Kelas 6"];
-        const rombelList = ["Semua Rombel", "Rombel A", "Rombel B", "Rombel C"];
-        const fKelas = renderSiswa._kelas || "Semua Kelas";
-        const fRombel = renderSiswa._rombel || "Semua Rombel";
+        const rk = getRoleKelasFilter();
+        const kelasList = rk.isLocked ? [rk.kelas] : ["Semua Kelas", "Kelas 1", "Kelas 2", "Kelas 3", "Kelas 4", "Kelas 5", "Kelas 6"];
+        const rombelList = (rk.isLocked && rk.rombel) ? [rk.rombel] : ["Semua Rombel", "Rombel A", "Rombel B", "Rombel C"];
+        const fKelas = rk.isLocked ? rk.kelas : (renderSiswa._kelas || "Semua Kelas");
+        const fRombel = (rk.isLocked && rk.rombel) ? rk.rombel : (renderSiswa._rombel || "Semua Rombel");
         const filtered = db.students.filter(s => (fKelas === "Semua Kelas" || s.kelas === fKelas) && (fRombel === "Semua Rombel" || s.rombel === fRombel));
 
         main.innerHTML = `
@@ -1779,11 +1812,11 @@
               <form id="formAddSiswa" class="no-print space-y-2.5">
                 <input id="sNis" type="text" placeholder="NISN" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
                 <input id="sNama" type="text" required placeholder="Nama Siswa" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
-                <select id="sKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white">
-                  ${["Kelas 1","Kelas 2","Kelas 3","Kelas 4","Kelas 5","Kelas 6"].map(k => `<option value="${k}">${k}</option>`).join("")}
+                <select id="sKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" ${rk.isLocked ? "disabled" : ""}>
+                  ${(rk.isLocked ? [rk.kelas] : ["Kelas 1","Kelas 2","Kelas 3","Kelas 4","Kelas 5","Kelas 6"]).map(k => `<option value="${k}" ${fKelas === k ? "selected" : ""}>${k}</option>`).join("")}
                 </select>
-                <select id="sRombel" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white">
-                  ${["Rombel A","Rombel B","Rombel C"].map(r => `<option value="${r}">${r}</option>`).join("")}
+                <select id="sRombel" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" ${(rk.isLocked && rk.rombel) ? "disabled" : ""}>
+                  ${((rk.isLocked && rk.rombel) ? [rk.rombel] : ["Rombel A","Rombel B","Rombel C"]).map(r => `<option value="${r}" ${fRombel === r ? "selected" : ""}>${r}</option>`).join("")}
                 </select>
                 <div class="flex gap-2">
                   <select id="sJk" class="w-20 px-2.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white">
@@ -1796,10 +1829,10 @@
             <div class="glass neon-border rounded-2xl p-4 space-y-3">
               <h3 class="text-base font-black text-cyan-300">Daftar Siswa (${filtered.length})</h3>
               <div class="no-print flex flex-wrap gap-2">
-                <select id="fltKelas" class="px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white">
+                <select id="fltKelas" class="px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white" ${rk.isLocked ? "disabled" : ""}>
                   ${kelasList.map(k => `<option value="${k}" ${fKelas === k ? "selected" : ""}>${k}</option>`).join("")}
                 </select>
-                <select id="fltRombel" class="px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white">
+                <select id="fltRombel" class="px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white" ${(rk.isLocked && rk.rombel) ? "disabled" : ""}>
                   ${rombelList.map(r => `<option value="${r}" ${fRombel === r ? "selected" : ""}>${r}</option>`).join("")}
                 </select>
               </div>
@@ -1851,7 +1884,8 @@
         document.getElementById("fltRombel")?.addEventListener("change", (e) => { renderSiswa._rombel = e.target.value; renderSiswa(main); });
         document.getElementById("formAddSiswa")?.addEventListener("submit", (e) => {
           e.preventDefault();
-          db.students.push({ id: "s-" + Date.now(), nis: (document.getElementById("sNis").value || "-").trim(), nama: document.getElementById("sNama").value.trim(), kelas: document.getElementById("sKelas").value || "Kelas 1", rombel: document.getElementById("sRombel").value || "Rombel A", jk: document.getElementById("sJk").value || "L", status: "Belum" });
+          const rkAdd = getRoleKelasFilter();
+          db.students.push({ id: "s-" + Date.now(), nis: (document.getElementById("sNis").value || "-").trim(), nama: document.getElementById("sNama").value.trim(), kelas: rkAdd.isLocked ? rkAdd.kelas : (document.getElementById("sKelas").value || "Kelas 1"), rombel: (rkAdd.isLocked && rkAdd.rombel) ? rkAdd.rombel : (document.getElementById("sRombel").value || "Rombel A"), jk: document.getElementById("sJk").value || "L", status: "Belum" });
           saveDB(); renderSiswa(main); toast("Siswa ditambahkan.");
         });
         document.querySelectorAll(".del-siswa").forEach(btn => btn.addEventListener("click", () => {
@@ -1862,7 +1896,9 @@
 
       function renderPos(main, posKey) {
         const meta = POS_LIST.find(p => p.key === posKey) || { label: posKey, icon: "💼", accent: "text-cyan-300" };
-        const rows = db.transactions.filter(t => t.pos === posKey);
+        const rkPos = getRoleKelasFilter();
+        const allowedKelasOpts = getAllowedKelasRombelOptions();
+        const rows = db.transactions.filter(t => t.pos === posKey && (!rkPos.isLocked || String(t.kelas || "").startsWith(rkPos.kelas)));
         const masuk = rows.filter(r => r.jenis === "Masuk").reduce((a, b) => a + Number(b.nominal || 0), 0);
         const keluar = rows.filter(r => r.jenis === "Keluar").reduce((a, b) => a + Number(b.nominal || 0), 0);
         const isTabungan = posKey === "tabungan";
@@ -1888,8 +1924,8 @@
                 <h2 class="text-lg font-black text-emerald-300">💰 Tabungan Siswa</h2>
                 <button type="button" id="btnSendPosAdmin" class="no-print px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">✉️ Kirim ke Admin &amp; Arsip</button>
                 <form id="formTabungan" class="no-print space-y-2.5">
-                  <select id="tabKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white">
-                    ${["Kelas 1 A","Kelas 1 B","Kelas 2 A","Kelas 3 A","Kelas 4 A","Kelas 5 A","Kelas 6 A"].map(k => `<option value="${k}">${k}</option>`).join("")}
+                  <select id="tabKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" ${(rkPos.isLocked && rkPos.rombel) ? "disabled" : ""}>
+                    ${allowedKelasOpts.map(k => `<option value="${k}">${k}</option>`).join("")}
                   </select>
                   <div class="flex gap-2">
                     <input id="tabNama" list="dlSiswaTab" type="text" required placeholder="Nama Siswa" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
@@ -1962,8 +1998,8 @@
                 </form>
               ` : `
                 <form id="formPosTx" class="no-print space-y-2.5">
-                  <select id="txKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white">
-                    ${["Kelas 1 A","Kelas 1 B","Kelas 2 A","Kelas 3 A","Kelas 4 A","Kelas 5 A","Kelas 6 A"].map(k => `<option value="${k}">${k}</option>`).join("")}
+                  <select id="txKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" ${(rkPos.isLocked && rkPos.rombel) ? "disabled" : ""}>
+                    ${allowedKelasOpts.map(k => `<option value="${k}">${k}</option>`).join("")}
                   </select>
                   <div class="flex gap-2">
                     <input id="txKet" list="dlSiswaPos" type="text" required placeholder="Nama Siswa (${esc(meta.label)})" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
@@ -2041,6 +2077,8 @@
       }
 
       function renderKas(main, key, title) {
+        const rkKas = getRoleKelasFilter();
+        const kasKelasOpts = rkKas.isLocked ? [rkKas.kelas] : ["Umum / Sekolah", "Kelas 1","Kelas 2","Kelas 3","Kelas 4","Kelas 5","Kelas 6"];
         const rows = db.kasTransactions.filter(t => t.kas === key);
         const masuk = rows.filter(r => r.jenis === "Masuk").reduce((a, b) => a + Number(b.nominal || 0), 0);
         const keluar = rows.filter(r => r.jenis === "Keluar").reduce((a, b) => a + Number(b.nominal || 0), 0);
@@ -2063,9 +2101,8 @@
               <button type="button" id="btnSendKasAdmin" class="no-print px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">✉️ Kirim ke Admin &amp; Arsip</button>
               <form id="formAddKas" class="no-print space-y-2.5">
                 <input id="kTanggal" type="date" value="${new Date().toISOString().slice(0, 10)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
-                <select id="kKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white">
-                  <option value="Umum / Sekolah">Umum / Sekolah</option>
-                  ${["Kelas 1","Kelas 2","Kelas 3","Kelas 4","Kelas 5","Kelas 6"].map(k => `<option value="${k}">${k}</option>`).join("")}
+                <select id="kKelas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" ${rkKas.isLocked ? "disabled" : ""}>
+                  ${kasKelasOpts.map(k => `<option value="${k}">${k}</option>`).join("")}
                 </select>
                 <input id="kUraian" type="text" required placeholder="Uraian ${esc(title)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
                 <input id="kMasuk" type="number" placeholder="Masuk ${esc(title)}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 text-sm text-white" />
